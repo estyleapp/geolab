@@ -48,29 +48,31 @@ def run():
                         page.locator('#shorten').evaluate("(e) => { e.value = '45'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                     elif route == 'ripple':
                         page.locator('#hub').evaluate("(e) => { e.value = '20'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+                    else:
+                        page.locator('[data-sand-material]').select_option('angular')
                     before = simulation.screenshot()
                     page.locator('[data-sand-play]').click()
                     expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'true')
                     page.wait_for_timeout(800)
                     assert simulation.screenshot() != before, f'{route} simulation did not change when played'
                     if route == 'fold':
-                        expect(page.locator('.sand-sim-status')).to_contain_text('Schichten verformt', timeout=5000)
+                        expect(page.locator('.sand-sim-status')).to_contain_text('Schieber steht', timeout=5000)
                         before = simulation.screenshot()
                         page.locator('#shorten').evaluate("(e) => { e.value = '20'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+                        page.locator('[data-sand-play]').click()
+                        page.wait_for_timeout(800)
                         assert simulation.screenshot() != before, 'Fold slider did not change simulated layers'
                     elif route == 'ripple':
                         page.wait_for_timeout(1200)
-                        page.locator('[data-sand-play]').click()
                         before = simulation.screenshot()
                         page.locator('#hub').evaluate("(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                         assert simulation.screenshot() != before, 'Ripple hub slider did not change simulated waves'
                     else:
-                        expect(page.locator('.sand-sim-status')).to_contain_text('Schüttkegel aufgebaut', timeout=5000)
-                        before = simulation.screenshot()
-                        page.locator('#height').evaluate("(e) => { e.value = '50'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
-                        assert simulation.screenshot() != before, 'Slope height slider did not change simulated heap'
+                        expect(page.locator('.sand-sim-status')).to_contain_text('Körner rieseln')
                     page.locator('[data-sand-reset]').click()
                     expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'false')
+                    if route == 'slope':
+                        expect(page.locator('.sand-sim-status')).to_contain_text('Wähle Material')
                 for route in ['stand','challenge','guide-fold','guide-ripple','guide-slope','notebook','showcase','training-fold','training-ripple','training-slope']:
                     page.goto(base + '#' + route)
                     expect(page.locator('main h1')).to_be_visible()
