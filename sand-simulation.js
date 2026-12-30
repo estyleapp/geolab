@@ -351,7 +351,8 @@ function initSandSimulation(kind) {
   function rippleY(body) {
     const wavelength = Math.max(120, grainRadius() * 45);
     const attenuation = Math.exp(-body.layer / 2.3);
-    return body.y - rippleAmplitude * Math.sin((body.x - 85) * Math.PI * 2 / wavelength) * attenuation;
+    const projectedY = body.y - rippleAmplitude * Math.sin((body.x - 85) * Math.PI * 2 / wavelength) * attenuation;
+    return Math.max(48 + body.radius, Math.min(floorY - body.radius, projectedY));
   }
 
   function background() {
@@ -625,6 +626,12 @@ function initSandSimulation(kind) {
     else if (kind === 'ripple') {
       canvas.dataset.rippleRelief = rippleSurface().relief.toFixed(1);
       canvas.dataset.rippleCycles = String(Math.floor(elapsed * Number(document.querySelector('#freq')?.value || 0.8)));
+      canvas.dataset.rippleBounds = bodies.every(body =>
+        body.x - body.radius >= 56 &&
+        body.x + body.radius <= 664 &&
+        rippleY(body) - body.radius >= 48 &&
+        rippleY(body) + body.radius <= floorY
+      ) ? 'inside' : 'outside';
     }
     updateStatus();
     play.setAttribute('aria-pressed', String(playing));

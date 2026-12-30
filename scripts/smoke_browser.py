@@ -58,6 +58,7 @@ def run():
                     elif route == 'ripple':
                         grain_size = page.locator('[data-grain-size]')
                         expect(simulation).to_have_attribute('data-current-grain', 'fine')
+                        expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
                         fine_count = int(simulation.get_attribute('data-grain-count'))
                         grain_size.select_option('medium')
                         expect(simulation).to_have_attribute('data-current-grain', 'medium')
@@ -120,9 +121,16 @@ def run():
                         )
                         assert simulation.screenshot() != before, 'Ripple pattern is not visible after a full run'
                         expect(page.locator('.sand-sim-status')).to_contain_text('Rippelbildung im Kornbett sichtbar')
+                        expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
                         before = simulation.screenshot()
                         page.locator('#hub').evaluate("(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                         assert simulation.screenshot() != before, 'Ripple hub slider did not change simulated waves'
+                        grain_size.select_option('coarse')
+                        page.locator('[data-add-sand]').click()
+                        page.wait_for_function(
+                            "Number(document.querySelector('.sand-canvas').dataset.grainCountCoarse) > 0"
+                        )
+                        expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
                     else:
                         expect(page.locator('.sand-sim-status')).to_contain_text('Körner rieseln')
                     page.locator('[data-sand-reset]').click()
