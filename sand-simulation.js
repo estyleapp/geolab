@@ -173,7 +173,6 @@ function initSandSimulation(kind) {
       const stagger = index % 2 ? radius * 0.35 : 0;
       addGrain(left + offset + index * spacing, startY + stagger, radius, color, layer, grainSizeSelect.value);
     }
-    if (kind === 'ripple') growRippleBed(0);
     playing = true;
     settledAt = null;
     if (kind === 'ripple' && !beatButton?.textContent.includes('stoppen')) {

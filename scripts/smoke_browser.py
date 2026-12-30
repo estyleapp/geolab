@@ -96,8 +96,7 @@ def run():
                         )
                         page.locator('[data-add-sand]').click()
                         page.wait_for_function(
-                            "(selector) => Number(document.querySelector(selector).dataset.grainCountCoarse) > 0",
-                            '.sand-canvas',
+                            "Number(document.querySelector('.sand-canvas').dataset.grainCountCoarse) > 0"
                         )
                         assert int(simulation.get_attribute('data-grain-count')) > fine_count
                         assert simulation.screenshot() != before, 'Adding a coarse layer did not change the visible sand bed'
