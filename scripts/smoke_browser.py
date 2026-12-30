@@ -45,7 +45,8 @@ def run():
                     expect(simulation).to_be_visible()
                     expect(page.locator('.sand-sim-status')).to_be_visible()
                     if route == 'fold':
-                        page.locator('#shorten').evaluate("(e) => { e.value = '45'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+                        initial_relief = float(simulation.get_attribute('data-fold-relief'))
+                        page.locator('#shorten').evaluate("(e) => { e.value = '60'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                     elif route == 'ripple':
                         page.locator('#hub').evaluate("(e) => { e.value = '20'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                         grain_size = page.locator('[data-grain-size]')
@@ -67,6 +68,8 @@ def run():
                     assert simulation.screenshot() != before, f'{route} simulation did not change when played'
                     if route == 'fold':
                         expect(page.locator('.sand-sim-status')).to_contain_text('Schieber steht', timeout=5000)
+                        relief = float(simulation.get_attribute('data-fold-relief'))
+                        assert relief > initial_relief + 2, f'Compressed layers did not buckle: {initial_relief:.1f}px to {relief:.1f}px'
                         before = simulation.screenshot()
                         page.locator('#shorten').evaluate("(e) => { e.value = '20'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                         page.locator('[data-sand-play]').click()

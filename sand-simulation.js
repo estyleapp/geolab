@@ -243,13 +243,15 @@ function initSandSimulation(kind) {
     const flowFrequency = Number(document.querySelector('#freq')?.value || 0.8);
     const flowHub = Number(document.querySelector('#hub')?.value || 30);
     const phase = elapsed * flowFrequency * Math.PI * 2;
-    const flowVelocity = Math.PI * flowFrequency * flowHub * 1.1 * Math.sin(phase);
-    const shear = flowVelocity * Math.abs(flowVelocity) * 0.16;
+    const velocityAmplitude = Math.PI * flowFrequency * flowHub * 1.1;
     const surface = kind === 'ripple' ? rippleSurface() : null;
     const meanSurface = surface ? surface.values.reduce((sum, y) => sum + y, 0) / surface.values.length : 0;
     for (const body of bodies) {
       body.vy += gravity * dt;
       if (kind === 'ripple') {
+        const localPhase = phase - (body.x - 85) * 0.018;
+        const flowVelocity = velocityAmplitude * Math.sin(localPhase);
+        const shear = flowVelocity * Math.abs(flowVelocity) * 0.16;
         const index = Math.max(0, Math.min(surface.values.length - 1, Math.floor((body.x - 76) / 12)));
         const distanceFromSurface = Math.max(0, body.y - body.radius - surface.values[index]);
         const depth = Math.exp(-distanceFromSurface / 10);
@@ -258,7 +260,7 @@ function initSandSimulation(kind) {
         const threshold = 90 * body.radius / 2.3 + distanceFromSurface * 10;
         const mobileShear = Math.max(0, Math.abs(localShear) - threshold);
         body.vx += Math.sign(localShear) * mobileShear * 0.18 * depth * dt;
-        body.vy -= mobileShear * 0.24 * depth * dt;
+        body.vy -= mobileShear * 0.4 * depth * dt;
       }
       body.vx *= 0.999;
       body.vy *= 0.999;
@@ -312,6 +314,42 @@ function initSandSimulation(kind) {
     context.font = '14px system-ui, sans-serif';
     context.fillText(`Schieber · ${Math.round((pistonX - 105) / 4)} mm`, 52, 28);
     drawBodies();
+    const bands = foldBands();
+    context.lineWidth = 1.5;
+    for (let band = 0; band < bands.length; band++) {
+      context.beginPath();
+      let started = false;
+      for (let column = 0; column < bands[band].length; column++) {
+        const points = bands[band][column];
+        if (!points.length) continue;
+        const y = points.reduce((sum, value) => sum + value, 0) / points.length;
+        const x = 120 + column * 17;
+        if (!started) context.moveTo(x, y);
+        else context.lineTo(x, y);
+        started = true;
+      }
+      context.strokeStyle = palette[band % palette.length];
+      context.stroke();
+    }
+  }
+
+  function foldBands() {
+    const bands = Array.from({length: 7}, () => Array.from({length: 32}, () => []));
+    for (const body of bodies) {
+      const band = Math.floor(body.layer / 2);
+      const column = Math.floor((body.x - 112) / 17);
+      if (bands[band] && column >= 0 && column < 32) bands[band][column].push(body.y);
+    }
+    return bands;
+  }
+
+  function foldRelief() {
+    let relief = 0;
+    for (const bins of foldBands()) {
+      const means = bins.filter(points => points.length).map(points => points.reduce((sum, value) => sum + value, 0) / points.length);
+      if (means.length > 1) relief = Math.max(relief, Math.max(...means) - Math.min(...means));
+    }
+    return relief;
   }
 
   function drawRipple() {
@@ -490,7 +528,8 @@ function initSandSimulation(kind) {
     else drawSlope();
     canvas.dataset.currentGrain = grainSizeSelect.value;
     canvas.dataset.grainCount = String(bodies.length);
-    if (kind === 'ripple') {
+    if (kind === 'fold') canvas.dataset.foldRelief = foldRelief().toFixed(1);
+    else if (kind === 'ripple') {
       canvas.dataset.rippleRelief = rippleSurface().relief.toFixed(1);
       canvas.dataset.rippleCycles = String(Math.floor(elapsed * Number(document.querySelector('#freq')?.value || 0.8)));
     }
