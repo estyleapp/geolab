@@ -59,6 +59,7 @@ def run():
                         grain_size.select_option('fine')
                         page.locator('#hub').evaluate("(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                         page.locator('#freq').evaluate("(e) => { e.value = '1.1'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+                        initial_relief = float(simulation.get_attribute('data-ripple-relief'))
                     else:
                         page.locator('[data-sand-material]').select_option('angular')
                     before = simulation.screenshot()
@@ -79,7 +80,9 @@ def run():
                         page.wait_for_timeout(8000)
                         relief = float(simulation.get_attribute('data-ripple-relief'))
                         cycles = simulation.get_attribute('data-ripple-cycles')
-                        assert relief >= 6, f'Ripple bed did not develop visible relief: {relief:.1f}px after {cycles} cycles'
+                        assert relief >= 10 and relief > initial_relief + 5, (
+                            f'Ripple bed did not grow visible relief: {initial_relief:.1f}px to {relief:.1f}px after {cycles} cycles'
+                        )
                         before = simulation.screenshot()
                         page.locator('#hub').evaluate("(e) => { e.value = '30'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                         assert simulation.screenshot() != before, 'Ripple hub slider did not change simulated waves'

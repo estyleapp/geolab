@@ -36,7 +36,7 @@ function initSandSimulation(kind) {
       <button type="button" class="ghost" data-sand-reset>Zurücksetzen</button>
     </div>
     <p class="sand-sim-status" role="status" aria-live="polite"></p>
-    <p class="notice">Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung. Kornform und Wasserströmung sind stark vereinfacht; die Simulation liefert keine kalibrierten Messvorhersagen.</p>`;
+    <p class="notice">${kind === 'ripple' ? 'Die Rippelbildung nutzt ein vereinfachtes Modell für Korntransport und Bettformwachstum. Die Körnerbewegung ist keine hydrodynamische Berechnung.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
   target.append(panel);
 
   const canvas = panel.querySelector('canvas');
@@ -57,6 +57,7 @@ function initSandSimulation(kind) {
   let frameId = 0;
   let lastTime = 0;
   let elapsed = 0;
+  let rippleAmplitude = 0;
   let pistonX = 105;
   let playing = false;
   let pixelWidth = 0;
@@ -95,6 +96,7 @@ function initSandSimulation(kind) {
 
   function seedBed() {
     bodies.length = 0;
+    rippleAmplitude = 0;
     const radius = grainRadius();
     if (kind === 'fold') {
       const spacing = radius * 2.4;
@@ -272,6 +274,27 @@ function initSandSimulation(kind) {
       resolveContacts();
     }
     resolveWalls();
+  }
+
+  function growRippleBed(dt) {
+    const frequency = Number(document.querySelector('#freq')?.value || 0.8);
+    const hub = Number(document.querySelector('#hub')?.value || 30);
+    const forcing = hub * frequency;
+    const criticalForcing = 14 + grainRadius() * 0.8;
+    const mobility = Math.max(0, Math.min(1, (forcing - criticalForcing) / 16));
+    const grainFactor = grainSizeSelect.value === 'fine' ? 1.5 : grainSizeSelect.value === 'medium' ? 1 : 0.45;
+    const growthRate = Math.min(2.5, Math.max(0, forcing - criticalForcing) * 0.13) * grainFactor;
+    const maximumAmplitude = grainRadius() * 5;
+    const previousAmplitude = rippleAmplitude;
+    rippleAmplitude = Math.min(maximumAmplitude, rippleAmplitude + growthRate * mobility * dt);
+    const addedHeight = rippleAmplitude - previousAmplitude;
+    if (addedHeight <= 0) return;
+
+    const wavelength = Math.max(120, grainRadius() * 45);
+    for (const body of bodies) {
+      const depth = Math.exp(-body.layer / 2.3);
+      body.y -= Math.sin((body.x - 85) * Math.PI * 2 / wavelength) * addedHeight * depth;
+    }
   }
 
   function background() {
@@ -473,7 +496,7 @@ function initSandSimulation(kind) {
       const frequency = Number(document.querySelector('#freq')?.value || 0.8);
       const relief = rippleSurface().relief;
       status.textContent = playing
-        ? relief > 6
+        ? relief > 8
           ? `Rippelbildung im Kornbett sichtbar · etwa ${Math.floor(elapsed * frequency)} Zyklen · Relief ${relief.toFixed(1)} Pixel.`
           : `Oszillierende Strömung · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${bodies.length} Körner im Bett.`
         : `Wasser steht still · ${Math.floor(elapsed * frequency)} simulierte Zyklen. Starte die Strömung, um das Kornbett zu bewegen.`;
@@ -508,6 +531,7 @@ function initSandSimulation(kind) {
           settledAt = null;
         }
       } else if (kind === 'ripple') {
+        growRippleBed(dt);
         physicsStep(dt);
       } else {
         const targetCount = Number(amountInput.value);
@@ -580,6 +604,7 @@ function initSandSimulation(kind) {
   reset.addEventListener('click', () => {
     playing = false;
     elapsed = 0;
+    rippleAmplitude = 0;
     spawnTimer = 0;
     spawned = 0;
     settledAt = null;
