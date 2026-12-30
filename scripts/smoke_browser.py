@@ -45,6 +45,14 @@ def run():
                     expect(simulation).to_be_visible()
                     expect(page.locator('.sand-sim-status')).to_be_visible()
                     if route == 'fold':
+                        fullscreen = page.locator('[data-sand-fullscreen]')
+                        fullscreen.click()
+                        expect(fullscreen).to_have_attribute('aria-expanded', 'true')
+                        assert simulation.evaluate(
+                            "(canvas) => document.fullscreenElement === canvas.closest('.sand-simulation') || canvas.closest('.sand-simulation').classList.contains('is-expanded')"
+                        ), 'Fullscreen view did not open'
+                        fullscreen.click()
+                        expect(fullscreen).to_have_attribute('aria-expanded', 'false')
                         initial_relief = float(simulation.get_attribute('data-fold-relief'))
                         page.locator('#shorten').evaluate("(e) => { e.value = '60'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                     elif route == 'ripple':

@@ -41,9 +41,11 @@ function initSandSimulation(kind) {
     ${simulationControls}
     <div class="row sand-sim-controls">
       <button type="button" data-sand-play>${kind === 'fold' ? 'Kompression starten' : kind === 'ripple' ? 'Wellen starten' : 'Sand aufschütten'}</button>
+      <button type="button" class="ghost" data-sand-fullscreen aria-expanded="false">Vollbild öffnen</button>
       <button type="button" class="ghost" data-sand-reset>Zurücksetzen</button>
     </div>
     <p class="sand-sim-status" role="status" aria-live="polite"></p>
+    <p class="sand-fullscreen-status" data-fullscreen-status role="status" hidden></p>
     <p class="notice">Korngröße und Geschwindigkeit lassen sich auch während der Simulation ändern. Neue Sandschichten übernehmen die ausgewählte Korngröße; vorhandene Körner behalten ihre Größe.</p>
     <p class="notice">${kind === 'ripple' ? 'Die Rippelbildung nutzt ein vereinfachtes Modell für Korntransport und Bettformwachstum. Die Körnerbewegung ist keine hydrodynamische Berechnung.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
   target.append(panel);
@@ -53,6 +55,8 @@ function initSandSimulation(kind) {
   const play = panel.querySelector('[data-sand-play]');
   const reset = panel.querySelector('[data-sand-reset]');
   const addSand = panel.querySelector('[data-add-sand]');
+  const fullscreenButton = panel.querySelector('[data-sand-fullscreen]');
+  const fullscreenStatus = panel.querySelector('[data-fullscreen-status]');
   const status = panel.querySelector('.sand-sim-status');
   const beatButton = document.querySelector('#beat');
   const bodies = [];
@@ -76,6 +80,8 @@ function initSandSimulation(kind) {
   let spawnTimer = 0;
   let spawned = 0;
   let settledAt = null;
+  let fallbackBodyOverflow = '';
+  let focusBeforeFullscreen = null;
   const floorY = kind === 'ripple' ? 296 : 292;
   const materialSelect = panel.querySelector('[data-sand-material]');
   const grainSizeSelect = panel.querySelector('[data-grain-size]');
@@ -634,6 +640,71 @@ function initSandSimulation(kind) {
       amountOutput.textContent = `${amountInput.value} Körner`;
     });
   }
+  function syncFullscreenButton() {
+    const expanded = document.fullscreenElement === panel || panel.classList.contains('is-expanded');
+    fullscreenButton.setAttribute('aria-expanded', String(expanded));
+    fullscreenButton.textContent = expanded ? 'Vollbild schließen' : 'Vollbild öffnen';
+  }
+  function closeFallbackFullscreen() {
+    panel.classList.remove('is-expanded');
+    panel.removeAttribute('role');
+    panel.removeAttribute('aria-modal');
+    panel.removeAttribute('aria-label');
+    document.body.style.overflow = fallbackBodyOverflow;
+    fullscreenStatus.hidden = true;
+    syncFullscreenButton();
+    if (focusBeforeFullscreen instanceof HTMLElement && focusBeforeFullscreen.isConnected) {
+      focusBeforeFullscreen.focus();
+    }
+  }
+  function openFallbackFullscreen(error) {
+    focusBeforeFullscreen = document.activeElement;
+    fallbackBodyOverflow = document.body.style.overflow;
+    panel.classList.add('is-expanded');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', 'GeoLab-Simulation im Vollbild');
+    panel.tabIndex = -1;
+    document.body.style.overflow = 'hidden';
+    fullscreenStatus.textContent = error
+      ? `Browser-Vollbild nicht verfügbar (${error.message}). Die erweiterte Vollbildansicht wurde geöffnet.`
+      : 'Browser-Vollbild nicht verfügbar. Die erweiterte Vollbildansicht wurde geöffnet.';
+    fullscreenStatus.hidden = false;
+    syncFullscreenButton();
+    fullscreenButton.focus();
+  }
+  async function toggleFullscreen() {
+    if (panel.classList.contains('is-expanded')) {
+      closeFallbackFullscreen();
+      return;
+    }
+    if (document.fullscreenElement === panel) {
+      try {
+        await document.exitFullscreen();
+      } catch (error) {
+        fullscreenStatus.textContent = `Vollbild konnte nicht beendet werden: ${error.message}`;
+        fullscreenStatus.hidden = false;
+      }
+      return;
+    }
+    if (typeof panel.requestFullscreen !== 'function') {
+      openFallbackFullscreen();
+      return;
+    }
+    try {
+      await panel.requestFullscreen();
+    } catch (error) {
+      openFallbackFullscreen(error);
+    }
+  }
+  function onFullscreenKeydown(event) {
+    if (event.key === 'Escape' && panel.classList.contains('is-expanded')) {
+      closeFallbackFullscreen();
+    }
+  }
+  fullscreenButton.addEventListener('click', () => { void toggleFullscreen(); });
+  document.addEventListener('fullscreenchange', syncFullscreenButton);
+  document.addEventListener('keydown', onFullscreenKeydown);
   play.addEventListener('click', () => {
     if (kind === 'ripple') {
       if (beatButton) beatButton.click();
@@ -671,6 +742,9 @@ function initSandSimulation(kind) {
   frameId = requestAnimationFrame(frame);
   return () => {
     cancelAnimationFrame(frameId);
+    if (panel.classList.contains('is-expanded')) closeFallbackFullscreen();
+    document.removeEventListener('fullscreenchange', syncFullscreenButton);
+    document.removeEventListener('keydown', onFullscreenKeydown);
     if (kind === 'ripple') window.removeEventListener('geolab:ripple-playback', syncRipplePlayback);
     panel.remove();
   };
