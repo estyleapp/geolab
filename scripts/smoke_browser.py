@@ -45,6 +45,43 @@ def run():
                 page.goto(base + '#fold')
                 expect(page.locator('main h1')).to_contain_text('Wie entstehen Gebirge?')
                 assert page.evaluate("async () => (await fetch('modelle/STL/GeoFold_Base.stl')).ok")
+                canvas = page.locator('.stl-canvas')
+                expect(canvas).to_have_attribute('data-loaded', 'GeoFold_Base.stl', timeout=30000)
+                before = canvas.screenshot()
+                page.get_by_role('button', name='Nach rechts drehen').click()
+                assert canvas.screenshot() != before, 'Rotation did not change the 3D preview'
+                for route, files in [
+                    ('fold', ['GeoFold_Pusher.stl']),
+                    ('ripple', ['GeoRipple_Tray.stl']),
+                    ('slope', ['GeoSlope_Tube.stl', 'GeoSlope_Gauge.stl']),
+                ]:
+                    page.goto(base + '#' + route)
+                    for filename in files:
+                        page.locator('#stl-file').select_option(filename)
+                        expect(page.locator('.stl-canvas')).to_have_attribute('data-loaded', filename, timeout=30000)
+                page.goto(base + '#fold')
+                expect(page.locator('.stl-canvas')).to_have_attribute('data-loaded', 'GeoFold_Base.stl', timeout=30000)
+                page.evaluate("""() => {
+                    const originalFetch = window.fetch;
+                    window.fetch = (...args) => args[0].includes('GeoFold_Pusher.stl')
+                        ? new Promise(resolve => setTimeout(() => resolve(new Response('', {status: 404})), 500))
+                        : originalFetch(...args);
+                }""")
+                page.locator('#stl-file').select_option('GeoFold_Pusher.stl')
+                expect(page.locator('.stl-canvas')).not_to_have_attribute('data-loaded', 'GeoFold_Base.stl')
+                expect(page.locator('.stl-status')).to_contain_text('konnte nicht geladen werden')
+                expect(page.locator('a[download][href$="GeoFold_Pusher.stl"]')).to_be_visible()
+                unavailable = context.new_page()
+                unavailable.add_init_script("""(() => {
+                    const getContext = HTMLCanvasElement.prototype.getContext;
+                    HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+                        return type === 'webgl' ? null : getContext.call(this, type, ...args);
+                    };
+                })()""")
+                unavailable.goto(base + '#fold')
+                expect(unavailable.locator('.stl-status')).to_contain_text('nicht verfügbar')
+                expect(unavailable.locator('a[download][href$="GeoFold_Base.stl"]')).to_be_visible()
+                unavailable.close()
                 page.goto(base + 'stand.html')
                 expect(page.locator('.sheet')).to_have_count(4)
                 expect(page.locator('.qr')).to_have_count(4)
@@ -54,6 +91,10 @@ def run():
                 page.reload(wait_until='domcontentloaded')
                 expect(page.locator('main h1')).to_be_visible()
                 assert page.evaluate("async () => (await fetch('modelle/STL/GeoFold_Base.stl')).ok")
+                page.goto(base + '#fold', wait_until='domcontentloaded')
+                expect(page.locator('.stl-canvas')).to_have_attribute('data-loaded', 'GeoFold_Base.stl', timeout=30000)
+                page.locator('#stl-file').select_option('GeoFold_Pusher.stl')
+                expect(page.locator('.stl-canvas')).to_have_attribute('data-loaded', 'GeoFold_Pusher.stl', timeout=30000)
                 page.goto(base + 'stand.html', wait_until='domcontentloaded')
                 expect(page.locator('.sheet')).to_have_count(4)
                 assert not errors, errors
@@ -62,7 +103,7 @@ def run():
             server.shutdown()
             server.server_close()
             thread.join(timeout=3)
-    print('PASS: Chromium HTTP subpath, routes, mobile widths, CAD download, service worker, offline reload and stand cards.')
+    print('PASS: Chromium HTTP subpath, routes, mobile widths, STL viewer and CAD download, service worker, offline reload and stand cards.')
 
 
 if __name__ == '__main__':

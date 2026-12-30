@@ -7,6 +7,8 @@ Diese statische PWA ist ein vollständiges Repository. Sie kann beliebig aus dem
 - `index.html`, `style.css`, `app.js`, `guide.js`, `research-v3.js`: Anwendung und Lerninhalte
 - `manifest.webmanifest`, `sw.js`, `assets/`: PWA-Installation, Offline-Cache und Icons
 - `stand.html`: druckbare Standkarten
+- `anleitung.html`, `anleitung.js`: lesbare Bau- und Druckanleitung aus der Markdown-Quelle
+- `stl-viewer.js`: interaktive 3D-Vorschau der STL-Druckteile in den Stationen
 - `modelle/`: öffentliche STL-/OpenSCAD-Dateien, Druckanleitung und Prüfbericht
 - `scripts/`: Build, statische Prüfungen, Playwright-Browsertest
 - `.github/workflows/`: eigenständiges CI und GitHub-Pages-Deployment
@@ -61,5 +63,7 @@ Unter Linux ggf. `python3 -m playwright install --with-deps chromium`. Mit `CHRO
 Die CAD-Dateien unter `modelle/` sind eine eigenständige Veröffentlichungskopie der Forschungsoriginale. Bei Änderungen diese Kopie bewusst aktualisieren und die Tests erneut ausführen. Neue öffentliche Dateien in die Build-Allowlist aufnehmen. Der Build benötigt ausschließlich Dateien in diesem Repository.
 
 Browserdaten bleiben lokal und sind an die Origin (Schema, Host, Port) gebunden. Andere Pfade auf derselben Origin teilen den Browserspeicher; daher nur eine produktive GeoLab-Installation je Origin nutzen, wenn Daten getrennt bleiben sollen. V3-Projektdaten vor einem Adresswechsel als JSON sichern und in der Ziel-App wiederherstellen, V1/V2-Messdaten getrennt als CSV exportieren. Keine personenbezogenen oder vertraulichen Forschungsdaten einchecken; lokal z. B. unter `private-data/` sichern (ignoriert). Kein Tracking im Anwendungscode; der Hostinganbieter kann eigene technische Protokolle führen.
+
+Die 3D-Vorschau in jeder Station verwendet WebGL und die mitgelieferten ASCII-STL-Dateien. Das Modell lässt sich per Maus, Touch oder Pfeiltasten drehen und über die Schaltflächen vergrößern. Nach erfolgreicher Offline-Einrichtung funktioniert auch die Vorschau ohne Internet; die Originaldateien bleiben separat herunterladbar. Die HTML-Anleitung wird aus `modelle/START_HIER.md` angezeigt. Sie unterstützt Überschriften, Absätze, Listen, Fettschrift und HTTPS-Links.
 
 Physische Drucke, QR-Scan, iOS-/Android-Installation, tatsächlichen Offline-Betrieb und Standablauf vor dem Wettbewerb prüfen. Die Modelle sind nicht physisch erprobt.

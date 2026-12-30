@@ -40,7 +40,7 @@ def main(base_url):
     require(actual == expected, f'Unexpected or missing published files: {actual ^ expected}')
     for name in PUBLIC_MODELS:
         require((MODELS / name).read_bytes() == (OUT / 'modelle' / name).read_bytes(), f'Model drift: {name}')
-    for name in ('index.html', 'stand.html'):
+    for name in ('index.html', 'anleitung.html', 'stand.html'):
         parser = Links()
         parser.feed((OUT / name).read_text(encoding='utf-8'))
         for link in parser.links:
