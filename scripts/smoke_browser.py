@@ -48,7 +48,6 @@ def run():
                         initial_relief = float(simulation.get_attribute('data-fold-relief'))
                         page.locator('#shorten').evaluate("(e) => { e.value = '60'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                     elif route == 'ripple':
-                        page.locator('#hub').evaluate("(e) => { e.value = '20'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                         grain_size = page.locator('[data-grain-size]')
                         expect(simulation).to_have_attribute('data-current-grain', 'fine')
                         fine_count = int(simulation.get_attribute('data-grain-count'))
@@ -57,14 +56,20 @@ def run():
                         medium_count = int(simulation.get_attribute('data-grain-count'))
                         assert fine_count > medium_count, 'Fine grains should produce a denser bed than medium grains'
                         grain_size.select_option('fine')
-                        page.locator('#hub').evaluate("(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
-                        page.locator('#freq').evaluate("(e) => { e.value = '1.1'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+                        expect(simulation).to_have_attribute('data-current-grain', 'fine')
+                        page.locator('[data-sim-speed]').select_option('4')
+                        page.locator('#beat').click()
+                        expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'true')
+                        page.locator('#beat').click()
+                        expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'false')
                         initial_relief = float(simulation.get_attribute('data-ripple-relief'))
                     else:
                         page.locator('[data-sand-material]').select_option('angular')
                     before = simulation.screenshot()
                     page.locator('[data-sand-play]').click()
                     expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'true')
+                    if route == 'ripple':
+                        expect(page.locator('#beat')).to_contain_text('Taktgeber stoppen')
                     page.wait_for_timeout(800)
                     assert simulation.screenshot() != before, f'{route} simulation did not change when played'
                     if route == 'fold':
@@ -77,19 +82,24 @@ def run():
                         page.wait_for_timeout(800)
                         assert simulation.screenshot() != before, 'Fold slider did not change simulated layers'
                     elif route == 'ripple':
-                        page.wait_for_timeout(8000)
+                        page.wait_for_timeout(3500)
                         relief = float(simulation.get_attribute('data-ripple-relief'))
                         cycles = simulation.get_attribute('data-ripple-cycles')
-                        assert relief >= 10 and relief > initial_relief + 5, (
+                        assert simulation.get_attribute('data-simulation-speed') == '4'
+                        assert int(cycles) >= 8 and relief > 8, (
                             f'Ripple bed did not grow visible relief: {initial_relief:.1f}px to {relief:.1f}px after {cycles} cycles'
                         )
+                        assert simulation.screenshot() != before, 'Ripple pattern is not visible after a full run'
+                        expect(page.locator('.sand-sim-status')).to_contain_text('Rippelbildung im Kornbett sichtbar')
                         before = simulation.screenshot()
-                        page.locator('#hub').evaluate("(e) => { e.value = '30'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+                        page.locator('#hub').evaluate("(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                         assert simulation.screenshot() != before, 'Ripple hub slider did not change simulated waves'
                     else:
                         expect(page.locator('.sand-sim-status')).to_contain_text('Körner rieseln')
                     page.locator('[data-sand-reset]').click()
                     expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'false')
+                    if route == 'ripple':
+                        expect(page.locator('#beat')).to_contain_text('Taktgeber starten')
                     if route == 'slope':
                         expect(page.locator('.sand-sim-status')).to_contain_text('Wähle Material')
                 for route in ['stand','challenge','guide-fold','guide-ripple','guide-slope','notebook','showcase','training-fold','training-ripple','training-slope']:

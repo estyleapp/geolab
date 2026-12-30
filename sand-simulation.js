@@ -14,6 +14,13 @@ function initSandSimulation(kind) {
           <option value="coarse">Grobe Körner</option>
         </select>
       </label>
+      <label>Simulationsgeschwindigkeit
+        <select data-sim-speed>
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+        </select>
+      </label>
       ${kind === 'slope' ? `
       <label>Material
         <select data-sand-material>
@@ -44,6 +51,7 @@ function initSandSimulation(kind) {
   const play = panel.querySelector('[data-sand-play]');
   const reset = panel.querySelector('[data-sand-reset]');
   const status = panel.querySelector('.sand-sim-status');
+  const beatButton = document.querySelector('#beat');
   const bodies = [];
   const palette = ['#c99c67', '#dfbd87', '#ad8055', '#e6c993', '#bb8d5c', '#d9b47c'];
   if (!context) {
@@ -68,8 +76,13 @@ function initSandSimulation(kind) {
   const floorY = kind === 'ripple' ? 296 : 292;
   const materialSelect = panel.querySelector('[data-sand-material]');
   const grainSizeSelect = panel.querySelector('[data-grain-size]');
+  const speedSelect = panel.querySelector('[data-sim-speed]');
   const amountInput = panel.querySelector('[data-sand-amount]');
   const amountOutput = panel.querySelector('[data-sand-amount-out]');
+  const syncRipplePlayback = event => {
+    playing = event.detail.playing;
+  };
+  if (kind === 'ripple') window.addEventListener('geolab:ripple-playback', syncRipplePlayback);
 
   function random() {
     seed = seed * 16807 % 2147483647;
@@ -499,9 +512,9 @@ function initSandSimulation(kind) {
       const relief = rippleSurface().relief;
       status.textContent = playing
         ? relief > 8
-          ? `Rippelbildung im Kornbett sichtbar · etwa ${Math.floor(elapsed * frequency)} Zyklen · Relief ${relief.toFixed(1)} Pixel.`
-          : `Oszillierende Strömung · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${bodies.length} Körner im Bett.`
-        : `Wasser steht still · ${Math.floor(elapsed * frequency)} simulierte Zyklen. Starte die Strömung, um das Kornbett zu bewegen.`;
+          ? `Rippelbildung im Kornbett sichtbar · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`
+          : `Oszillierende Strömung · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`
+        : `Wasser steht still · ${Math.floor(elapsed * frequency)} simulierte Zyklen. Starte die Strömung; Rippel werden meist nach 8–10 Zyklen sichtbar.`;
     } else {
       const measurements = slopeMeasurements();
       status.textContent = playing
@@ -519,33 +532,38 @@ function initSandSimulation(kind) {
     lastTime = time;
 
     if (playing && dt > 0) {
-      elapsed += dt;
-      if (kind === 'fold') {
-        const targetX = 105 + Number(document.querySelector('#shorten')?.value || 0) * 4;
-        const distance = targetX - pistonX;
-        const travel = Math.sign(distance) * Math.min(Math.abs(distance), 145 * dt);
-        pistonX += travel;
-        physicsStep(dt);
-        if (Math.abs(distance) < 1) {
-          settledAt ??= elapsed;
-          if (elapsed - settledAt > 0.9) playing = false;
+      const totalStep = dt * Number(speedSelect.value);
+      const steps = Math.ceil(totalStep / 0.025);
+      const step = totalStep / steps;
+      for (let index = 0; index < steps && playing; index++) {
+        elapsed += step;
+        if (kind === 'fold') {
+          const targetX = 105 + Number(document.querySelector('#shorten')?.value || 0) * 4;
+          const distance = targetX - pistonX;
+          const travel = Math.sign(distance) * Math.min(Math.abs(distance), 145 * step);
+          pistonX += travel;
+          physicsStep(step);
+          if (Math.abs(distance) < 1) {
+            settledAt ??= elapsed;
+            if (elapsed - settledAt > 0.9) playing = false;
+          } else {
+            settledAt = null;
+          }
+        } else if (kind === 'ripple') {
+          growRippleBed(step);
+          physicsStep(step);
         } else {
-          settledAt = null;
+          const targetCount = Number(amountInput.value);
+          spawnTimer += step;
+          while (spawnTimer >= 0.045 && spawned < targetCount) {
+            spawnTimer -= 0.045;
+            const properties = materialProperties();
+            addGrain(360 + (random() - 0.5) * 5, 78, grainRadius(), properties.color);
+            spawned++;
+          }
+          physicsStep(step);
+          if (spawned >= targetCount && elapsed > 0.8 + targetCount * 0.045) playing = false;
         }
-      } else if (kind === 'ripple') {
-        growRippleBed(dt);
-        physicsStep(dt);
-      } else {
-        const targetCount = Number(amountInput.value);
-        spawnTimer += dt;
-        while (spawnTimer >= 0.045 && spawned < targetCount) {
-          spawnTimer -= 0.045;
-          const properties = materialProperties();
-          addGrain(360 + (random() - 0.5) * 5, 78, grainRadius(), properties.color);
-          spawned++;
-        }
-        physicsStep(dt);
-        if (spawned >= targetCount && elapsed > 0.8 + targetCount * 0.045) playing = false;
       }
     }
 
@@ -554,6 +572,7 @@ function initSandSimulation(kind) {
     else drawSlope();
     canvas.dataset.currentGrain = grainSizeSelect.value;
     canvas.dataset.grainCount = String(bodies.length);
+    canvas.dataset.simulationSpeed = speedSelect.value;
     if (kind === 'fold') canvas.dataset.foldRelief = foldRelief().toFixed(1);
     else if (kind === 'ripple') {
       canvas.dataset.rippleRelief = rippleSurface().relief.toFixed(1);
@@ -592,7 +611,8 @@ function initSandSimulation(kind) {
   }
   play.addEventListener('click', () => {
     if (kind === 'ripple') {
-      playing = !playing;
+      if (beatButton) beatButton.click();
+      else playing = !playing;
     } else if (kind === 'fold') {
       playing = !playing;
       settledAt = null;
@@ -604,6 +624,7 @@ function initSandSimulation(kind) {
     }
   });
   reset.addEventListener('click', () => {
+    if (kind === 'ripple' && beatButton?.textContent === 'Taktgeber stoppen') beatButton.click();
     playing = false;
     elapsed = 0;
     rippleAmplitude = 0;
@@ -624,6 +645,7 @@ function initSandSimulation(kind) {
   frameId = requestAnimationFrame(frame);
   return () => {
     cancelAnimationFrame(frameId);
+    if (kind === 'ripple') window.removeEventListener('geolab:ripple-playback', syncRipplePlayback);
     panel.remove();
   };
 }
