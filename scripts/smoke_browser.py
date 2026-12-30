@@ -53,8 +53,10 @@ def run():
                         fine_count = int(simulation.get_attribute('data-grain-count'))
                         grain_size.select_option('medium')
                         expect(simulation).to_have_attribute('data-current-grain', 'medium')
-                        medium_count = int(simulation.get_attribute('data-grain-count'))
-                        assert fine_count > medium_count, 'Fine grains should produce a denser bed than medium grains'
+                        assert int(simulation.get_attribute('data-grain-count-fine')) == fine_count, (
+                            'Changing the selected grain size should preserve the existing sand bed'
+                        )
+                        assert int(simulation.get_attribute('data-grain-count-medium')) == 0
                         grain_size.select_option('fine')
                         expect(simulation).to_have_attribute('data-current-grain', 'fine')
                         page.locator('[data-sim-speed]').select_option('4')
