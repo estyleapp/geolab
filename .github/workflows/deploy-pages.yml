@@ -1,0 +1,65 @@
+name: Deploy GeoLab PWA to Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: geolab-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read configured Pages URL
+        id: pages
+        uses: actions/configure-pages@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install build and test dependencies
+        run: python -m pip install -r scripts/requirements-test.txt
+      - name: Build public PWA and real QR codes
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          test -n "$PAGES_URL"
+          python scripts/build_pwa.py --base-url "$PAGES_URL"
+          python scripts/check_pwa.py --base-url "$PAGES_URL"
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Verify the HTTP site and offline use
+        run: python scripts/smoke_browser.py
+      - name: Upload public PWA only
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+      actions: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

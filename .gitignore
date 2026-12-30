@@ -1,0 +1,8 @@
+# Generated website and local tools
+/_site/
+/.venv/
+__pycache__/
+*.pyc
+.DS_Store
+# Keep locally exported research data outside the repository
+/private-data/

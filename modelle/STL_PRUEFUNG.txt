@@ -1,0 +1,7 @@
+STL-Netzpruefung mit trimesh (keine physische Druck- oder Funktionspruefung)
+
+GeoFold_Base.stl | Abmessungen mm: [180.  82.  63.] | geschlossen: ja | Orientierung konsistent: ja | zusammenhaengend: ja | Volumen cm3: 151.36
+GeoFold_Pusher.stl | Abmessungen mm: [66.2 54.  34. ] | geschlossen: ja | Orientierung konsistent: ja | zusammenhaengend: ja | Volumen cm3: 34.46
+GeoRipple_Tray.stl | Abmessungen mm: [155.  76.  75.] | geschlossen: ja | Orientierung konsistent: ja | zusammenhaengend: ja | Volumen cm3: 62.98
+GeoSlope_Gauge.stl | Abmessungen mm: [82.   71.01  2.6 ] | geschlossen: ja | Orientierung konsistent: ja | zusammenhaengend: ja | Volumen cm3: 8.89
+GeoSlope_Tube.stl | Abmessungen mm: [56.8 56.8 55. ] | geschlossen: ja | Orientierung konsistent: ja | zusammenhaengend: ja | Volumen cm3: 20.84

@@ -1,0 +1,2 @@
+# Only required when generating QR codes.
+qrcode[pil]==8.2

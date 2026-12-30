@@ -1,1 +1,65 @@
-# geolab
+# GeoLab PWA – eigenständiges GitHub-Projekt
+
+Diese statische PWA ist ein vollständiges Repository. Sie kann beliebig aus dem übergeordneten GeoLab-Projekt herauskopiert werden. Kein Backend, kein npm-Build und keine Abhängigkeiten vom Elternordner.
+
+## Inhalt
+
+- `index.html`, `style.css`, `app.js`, `guide.js`, `research-v3.js`: Anwendung und Lerninhalte
+- `manifest.webmanifest`, `sw.js`, `assets/`: PWA-Installation, Offline-Cache und Icons
+- `stand.html`: druckbare Standkarten
+- `modelle/`: öffentliche STL-/OpenSCAD-Dateien, Druckanleitung und Prüfbericht
+- `scripts/`: Build, statische Prüfungen, Playwright-Browsertest
+- `.github/workflows/`: eigenständiges CI und GitHub-Pages-Deployment
+- `_site/`: beim Build erzeugte öffentliche Website (nicht einchecken)
+
+## Lokal entwickeln
+
+Python 3.10+ und für die statischen Prüfungen Node.js (CI: Node 22). Alle folgenden Befehle werden in diesem PWA-Repository ausgeführt:
+
+```bash
+python3 scripts/build_pwa.py
+python3 scripts/check_pwa.py
+python3 -m http.server 8080 --directory _site
+```
+
+Im Browser `http://localhost:8080/` öffnen. Nicht per Doppelklick auf `index.html` starten: Der vollständige Offline-Cache entsteht erst beim Build. Ohne öffentliche URL bleiben die QR-Platzhalter stehen.
+
+## GitHub Pages
+
+Ein neues, leeres Repository `geolab-pwa` anlegen. Nur den Inhalt dieses Ordners einschließlich `.github/` und `.gitignore` einchecken. Aus diesem Ordner:
+
+```bash
+git init -b main
+git add .
+git commit -m "Initial GeoLab PWA"
+git remote add origin https://github.com/DEIN-ACCOUNT/geolab-pwa.git
+git push -u origin main
+```
+
+1. Settings → Pages → Build and deployment → Source → GitHub Actions.
+2. Actions → Deploy GeoLab PWA to Pages → Run workflow (Branch `main`).
+3. Die unter Settings → Pages angezeigte Website öffnen, beispielsweise `https://DEIN-ACCOUNT.github.io/geolab-pwa/`.
+
+Jeder weitere Push auf `main` startet Build, Prüfungen und Deployment. Pull Requests und Pushes auf andere Branches starten CI. Die Workflows verwenden den Repository-Root dieses PWA-Projekts, nicht den Elternordner. Kein separater `gh-pages`-Branch, kein persönlicher Zugriffstoken. Falls ein anderer Standardbranch gewünscht ist, die Branch-Filter in beiden Workflows ändern.
+
+Veröffentlicht wird ausschließlich die explizite Allowlist in `scripts/build_pwa.py` als `_site/`. GitHub Actions liest die tatsächliche Pages-URL aus `actions/configure-pages`, erzeugt vier passende QR-Codes und berechnet die Service-Worker-Version aus den öffentlichen Dateiinhalten. Relative Pfade und Hash-Routing erlauben Projektunterpfade und eigene Domains. Bei einer URL-Änderung erneut deployen und Standkarten neu drucken.
+
+## Lokale CI-Tests
+
+```bash
+python3 -m pip install -r scripts/requirements-test.txt
+python3 -m playwright install chromium
+python3 scripts/build_pwa.py --base-url https://example.github.io/geolab-pwa/
+python3 scripts/check_pwa.py --base-url https://example.github.io/geolab-pwa/
+python3 scripts/smoke_browser.py
+```
+
+Unter Linux ggf. `python3 -m playwright install --with-deps chromium`. Mit `CHROMIUM_EXECUTABLE` lässt sich ein vorhandener Chromium-Browser auswählen. Der HTTP-/Offline-Test muss vor Veröffentlichung erfolgreich durchlaufen. Die Beispiel-URL dient nur dem Test und ist keine produktive URL.
+
+## Modelle und Daten
+
+Die CAD-Dateien unter `modelle/` sind eine eigenständige Veröffentlichungskopie der Forschungsoriginale. Bei Änderungen diese Kopie bewusst aktualisieren und die Tests erneut ausführen. Neue öffentliche Dateien in die Build-Allowlist aufnehmen. Der Build benötigt ausschließlich Dateien in diesem Repository.
+
+Browserdaten bleiben lokal und sind an die Origin (Schema, Host, Port) gebunden. Andere Pfade auf derselben Origin teilen den Browserspeicher; daher nur eine produktive GeoLab-Installation je Origin nutzen, wenn Daten getrennt bleiben sollen. V3-Projektdaten vor einem Adresswechsel als JSON sichern und in der Ziel-App wiederherstellen, V1/V2-Messdaten getrennt als CSV exportieren. Keine personenbezogenen oder vertraulichen Forschungsdaten einchecken; lokal z. B. unter `private-data/` sichern (ignoriert). Kein Tracking im Anwendungscode; der Hostinganbieter kann eigene technische Protokolle führen.
+
+Physische Drucke, QR-Scan, iOS-/Android-Installation, tatsächlichen Offline-Betrieb und Standablauf vor dem Wettbewerb prüfen. Die Modelle sind nicht physisch erprobt.

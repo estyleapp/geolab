@@ -1,0 +1,33 @@
+name: PWA CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install build and test dependencies
+        run: python -m pip install -r scripts/requirements-test.txt
+      - name: Build with a test-only Pages URL
+        run: python scripts/build_pwa.py --base-url https://example.github.io/geolab-pwa/
+      - name: Validate public files and cache manifest
+        run: python scripts/check_pwa.py --base-url https://example.github.io/geolab-pwa/
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Test subpath and offline behavior
+        run: python scripts/smoke_browser.py
