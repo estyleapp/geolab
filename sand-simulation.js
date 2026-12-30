@@ -255,7 +255,7 @@ function initSandSimulation(kind) {
         const flowVelocity = velocityAmplitude * Math.sin(localPhase);
         const shear = flowVelocity * Math.abs(flowVelocity) * 0.16;
         const index = Math.max(0, Math.min(surface.values.length - 1, Math.floor((body.x - 76) / 12)));
-        const distanceFromSurface = Math.max(0, body.y - body.radius - surface.values[index]);
+        const distanceFromSurface = Math.max(0, rippleY(body) - body.radius - surface.values[index]);
         const depth = Math.exp(-distanceFromSurface / 10);
         const crest = Math.max(0, meanSurface - surface.values[index]);
         const localShear = shear * (1 + Math.min(0.5, crest * 0.025));
@@ -290,11 +290,12 @@ function initSandSimulation(kind) {
     const addedHeight = rippleAmplitude - previousAmplitude;
     if (addedHeight <= 0) return;
 
+  }
+
+  function rippleY(body) {
     const wavelength = Math.max(120, grainRadius() * 45);
-    for (const body of bodies) {
-      const depth = Math.exp(-body.layer / 2.3);
-      body.y -= Math.sin((body.x - 85) * Math.PI * 2 / wavelength) * addedHeight * depth;
-    }
+    const attenuation = Math.exp(-body.layer / 2.3);
+    return body.y - rippleAmplitude * Math.sin((body.x - 85) * Math.PI * 2 / wavelength) * attenuation;
   }
 
   function background() {
@@ -304,15 +305,16 @@ function initSandSimulation(kind) {
 
   function drawBodies() {
     for (const body of bodies) {
+      const y = kind === 'ripple' ? rippleY(body) : body.y;
       context.beginPath();
-      context.arc(body.x, body.y, body.radius, 0, Math.PI * 2);
+      context.arc(body.x, y, body.radius, 0, Math.PI * 2);
       context.fillStyle = body.color;
       context.fill();
       context.strokeStyle = '#755e4380';
       context.lineWidth = 0.8;
       context.stroke();
       context.beginPath();
-      context.arc(body.x - body.radius * 0.28, body.y - body.radius * 0.3, Math.max(0.7, body.radius * 0.2), 0, Math.PI * 2);
+      context.arc(body.x - body.radius * 0.28, y - body.radius * 0.3, Math.max(0.7, body.radius * 0.2), 0, Math.PI * 2);
       context.fillStyle = '#fff8e4a0';
       context.fill();
     }
@@ -433,7 +435,7 @@ function initSandSimulation(kind) {
     const bins = Array(count).fill(floorY);
     for (const body of bodies) {
       const index = Math.floor((body.x - 76) / 12);
-      if (index >= 0 && index < count) bins[index] = Math.min(bins[index], body.y - body.radius);
+      if (index >= 0 && index < count) bins[index] = Math.min(bins[index], rippleY(body) - body.radius);
     }
     for (let i = 0; i < count; i++) {
       if (bins[i] === floorY) bins[i] = i ? bins[i - 1] : floorY - 55;
