@@ -22,7 +22,7 @@ jobs:
       pages: read
     steps:
       - uses: actions/checkout@v6
-      - name: Read configured Pages URL
+      - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
       - uses: actions/setup-python@v5
@@ -35,7 +35,7 @@ jobs:
         run: python -m pip install -r scripts/requirements-test.txt
       - name: Build public PWA and real QR codes
         env:
-          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+          PAGES_URL: https://eskyna.de/geolab/
         run: |
           test -n "$PAGES_URL"
           python scripts/build_pwa.py --base-url "$PAGES_URL"

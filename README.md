@@ -42,7 +42,7 @@ git push -u origin main
 
 Jeder weitere Push auf `main` startet Build, Prüfungen und Deployment. Pull Requests und Pushes auf andere Branches starten CI. Die Workflows verwenden den Repository-Root dieses PWA-Projekts, nicht den Elternordner. Kein separater `gh-pages`-Branch, kein persönlicher Zugriffstoken. Falls ein anderer Standardbranch gewünscht ist, die Branch-Filter in beiden Workflows ändern.
 
-Veröffentlicht wird ausschließlich die explizite Allowlist in `scripts/build_pwa.py` als `_site/`. GitHub Actions liest die tatsächliche Pages-URL aus `actions/configure-pages`, erzeugt vier passende QR-Codes und berechnet die Service-Worker-Version aus den öffentlichen Dateiinhalten. Relative Pfade und Hash-Routing erlauben Projektunterpfade und eigene Domains. Bei einer URL-Änderung erneut deployen und Standkarten neu drucken.
+Veröffentlicht wird ausschließlich die explizite Allowlist in `scripts/build_pwa.py` als `_site/`. Der Deployment-Workflow verwendet für die QR-Codes die HTTPS-Adresse `https://eskyna.de/geolab/`, auch wenn GitHub Pages noch eine HTTP-Adresse meldet, und berechnet die Service-Worker-Version aus den öffentlichen Dateiinhalten. Relative Pfade und Hash-Routing erlauben Projektunterpfade und eigene Domains. Bei einer URL-Änderung `PAGES_URL` in `.github/workflows/deploy-pages.yml` anpassen, erneut deployen und Standkarten neu drucken. HTTPS muss für die gewählte Domain tatsächlich funktionieren; diese Einstellung erzwingt keine HTTPS-Weiterleitung.
 
 ## Lokale CI-Tests
 
