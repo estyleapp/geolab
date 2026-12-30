@@ -48,6 +48,16 @@ def run():
                         page.locator('#shorten').evaluate("(e) => { e.value = '45'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                     elif route == 'ripple':
                         page.locator('#hub').evaluate("(e) => { e.value = '20'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+                        grain_size = page.locator('[data-grain-size]')
+                        expect(simulation).to_have_attribute('data-current-grain', 'fine')
+                        fine_count = int(simulation.get_attribute('data-grain-count'))
+                        grain_size.select_option('medium')
+                        expect(simulation).to_have_attribute('data-current-grain', 'medium')
+                        medium_count = int(simulation.get_attribute('data-grain-count'))
+                        assert fine_count > medium_count, 'Fine grains should produce a denser bed than medium grains'
+                        grain_size.select_option('fine')
+                        page.locator('#hub').evaluate("(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+                        page.locator('#freq').evaluate("(e) => { e.value = '1.1'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                     else:
                         page.locator('[data-sand-material]').select_option('angular')
                     before = simulation.screenshot()
@@ -63,9 +73,12 @@ def run():
                         page.wait_for_timeout(800)
                         assert simulation.screenshot() != before, 'Fold slider did not change simulated layers'
                     elif route == 'ripple':
-                        page.wait_for_timeout(1200)
+                        page.wait_for_timeout(8000)
+                        relief = float(simulation.get_attribute('data-ripple-relief'))
+                        cycles = simulation.get_attribute('data-ripple-cycles')
+                        assert relief >= 6, f'Ripple bed did not develop visible relief: {relief:.1f}px after {cycles} cycles'
                         before = simulation.screenshot()
-                        page.locator('#hub').evaluate("(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+                        page.locator('#hub').evaluate("(e) => { e.value = '30'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                         assert simulation.screenshot() != before, 'Ripple hub slider did not change simulated waves'
                     else:
                         expect(page.locator('.sand-sim-status')).to_contain_text('Körner rieseln')

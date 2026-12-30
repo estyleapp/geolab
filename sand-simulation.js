@@ -6,25 +6,31 @@ function initSandSimulation(kind) {
 
   const panel = document.createElement('section');
   panel.className = 'sand-simulation';
-  const slopeControls = kind === 'slope'
-    ? `<div class="row sand-sim-options">
-        <label>Material
-          <select data-sand-material>
-            <option value="sand">Sand, trocken</option>
-            <option value="round">Kies, gerundet</option>
-            <option value="angular">Kies, kantig</option>
-          </select>
-        </label>
-        <label>Schüttmenge
-          <input data-sand-amount type="range" min="80" max="240" step="40" value="160">
-          <output data-sand-amount-out>160 Körner</output>
-        </label>
-      </div>`
-    : '';
+  const simulationControls = `<div class="row sand-sim-options">
+      <label>Korngröße
+        <select data-grain-size>
+          <option value="fine">Feiner Sand</option>
+          <option value="medium">Mittlere Körner</option>
+          <option value="coarse">Grobe Körner</option>
+        </select>
+      </label>
+      ${kind === 'slope' ? `
+      <label>Material
+        <select data-sand-material>
+          <option value="sand">Sand, trocken</option>
+          <option value="round">Kies, gerundet</option>
+          <option value="angular">Kies, kantig</option>
+        </select>
+      </label>
+      <label>Schüttmenge
+        <input data-sand-amount type="range" min="80" max="240" step="40" value="160">
+        <output data-sand-amount-out>160 Körner</output>
+      </label>` : ''}
+    </div>`;
   panel.innerHTML = `<h3>Sand im Experiment simulieren</h3>
     <canvas class="sand-canvas" width="720" height="340" role="img"
       aria-label="Zweidimensionale Sandsimulation für ${kind === 'fold' ? 'die Gebirgsfaltung' : kind === 'ripple' ? 'die Sandrippel' : 'den Schüttkegel'}"></canvas>
-    ${slopeControls}
+    ${simulationControls}
     <div class="row sand-sim-controls">
       <button type="button" data-sand-play>${kind === 'fold' ? 'Kompression starten' : kind === 'ripple' ? 'Wellen starten' : 'Sand aufschütten'}</button>
       <button type="button" class="ghost" data-sand-reset>Zurücksetzen</button>
@@ -60,6 +66,7 @@ function initSandSimulation(kind) {
   let settledAt = null;
   const floorY = kind === 'ripple' ? 296 : 292;
   const materialSelect = panel.querySelector('[data-sand-material]');
+  const grainSizeSelect = panel.querySelector('[data-grain-size]');
   const amountInput = panel.querySelector('[data-sand-amount]');
   const amountOutput = panel.querySelector('[data-sand-amount-out]');
 
@@ -72,10 +79,14 @@ function initSandSimulation(kind) {
     return materialSelect?.value || 'sand';
   }
 
+  function grainRadius() {
+    return grainSizeSelect.value === 'coarse' ? 4.6 : grainSizeSelect.value === 'medium' ? 3.4 : 2.3;
+  }
+
   function materialProperties(name = material()) {
-    if (name === 'round') return {radius: 5, friction: 0.2, color: '#bfa174'};
-    if (name === 'angular') return {radius: 4.5, friction: 0.62, color: '#9f8461'};
-    return {radius: 4.1, friction: 0.38, color: '#d2ad73'};
+    if (name === 'round') return {friction: 0.2, color: '#bfa174'};
+    if (name === 'angular') return {friction: 0.62, color: '#9f8461'};
+    return {friction: 0.38, color: '#d2ad73'};
   }
 
   function addGrain(x, y, radius, color, layer = 0) {
@@ -84,29 +95,39 @@ function initSandSimulation(kind) {
 
   function seedBed() {
     bodies.length = 0;
+    const radius = grainRadius();
     if (kind === 'fold') {
-      for (let row = 0; row < 13; row++) {
-        for (let col = 0; col < 42; col++) {
-          const stagger = row % 2 ? 6 : 0;
+      const spacing = radius * 2.4;
+      const columns = Math.min(84, Math.floor(520 / spacing));
+      const rows = Math.min(16, Math.floor(124 / spacing));
+      const columnSpacing = 520 / columns;
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < columns; col++) {
+          const stagger = row % 2 ? columnSpacing / 2 : 0;
           addGrain(
-            130 + col * 12.4 + stagger + (random() - 0.5) * 0.7,
-            273 - row * 9.3 + (random() - 0.5) * 0.5,
-            4.15,
+            130 + col * columnSpacing + stagger + (random() - 0.5) * 0.3,
+            280 - row * spacing + (random() - 0.5) * 0.3,
+            radius,
             palette[Math.floor(row / 2) % palette.length],
             row
           );
         }
       }
     } else if (kind === 'ripple') {
-      for (let row = 0; row < 7; row++) {
-        for (let col = 0; col < 52; col++) {
-          const stagger = row % 2 ? 5.2 : 0;
+      const spacing = radius * 2.35;
+      const columns = Math.min(80, Math.floor(536 / spacing));
+      const rows = Math.min(10, Math.floor(58 / spacing));
+      const columnSpacing = 536 / columns;
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < columns; col++) {
+          const stagger = row % 2 ? columnSpacing / 2 : 0;
+          const seedWave = row === rows - 1 ? 0.9 * Math.sin(col * 0.13) + 0.45 * Math.sin(col * 0.29) : 0;
           addGrain(
-            87 + col * 10.3 + stagger + (random() - 0.5) * 0.7,
-            286 - row * 8.8 + (random() - 0.5) * 0.5,
-            4.25,
-            row < 2 ? '#d9b47c' : '#c79e69',
-            row
+            85 + col * columnSpacing + stagger + (random() - 0.5) * 0.3,
+            286 - row * spacing + seedWave + (random() - 0.5) * 0.3,
+            radius,
+            row >= rows - 2 ? '#d9b47c' : '#c79e69',
+            rows - row - 1
           );
         }
       }
@@ -153,7 +174,7 @@ function initSandSimulation(kind) {
   }
 
   function resolveContacts() {
-    const cellSize = 11;
+    const cellSize = 12;
     const grid = new Map();
     for (let i = 0; i < bodies.length; i++) {
       const body = bodies[i];
@@ -221,14 +242,23 @@ function initSandSimulation(kind) {
     const gravity = kind === 'ripple' ? 720 : 820;
     const flowFrequency = Number(document.querySelector('#freq')?.value || 0.8);
     const flowHub = Number(document.querySelector('#hub')?.value || 30);
-    const flowVelocity = Math.PI * flowFrequency * flowHub * 0.75 * Math.sin(elapsed * flowFrequency * Math.PI * 2);
+    const phase = elapsed * flowFrequency * Math.PI * 2;
+    const flowVelocity = Math.PI * flowFrequency * flowHub * 1.1 * Math.sin(phase);
+    const shear = flowVelocity * Math.abs(flowVelocity) * 0.16;
+    const surface = kind === 'ripple' ? rippleSurface() : null;
+    const meanSurface = surface ? surface.values.reduce((sum, y) => sum + y, 0) / surface.values.length : 0;
     for (const body of bodies) {
       body.vy += gravity * dt;
       if (kind === 'ripple') {
-        const depth = Math.exp(-Math.max(0, body.y - 230) / 32);
-        const coupling = body.layer < 3 ? 2.1 : 0.65;
-        body.vx += (flowVelocity - body.vx) * coupling * depth * dt;
-        body.vy += Math.cos(elapsed * flowFrequency * Math.PI * 2) * Math.abs(flowVelocity) * 0.09 * depth * dt;
+        const index = Math.max(0, Math.min(surface.values.length - 1, Math.floor((body.x - 76) / 12)));
+        const distanceFromSurface = Math.max(0, body.y - body.radius - surface.values[index]);
+        const depth = Math.exp(-distanceFromSurface / 10);
+        const crest = Math.max(0, meanSurface - surface.values[index]);
+        const localShear = shear * (1 + Math.min(0.5, crest * 0.025));
+        const threshold = 90 * body.radius / 2.3 + distanceFromSurface * 10;
+        const mobileShear = Math.max(0, Math.abs(localShear) - threshold);
+        body.vx += Math.sign(localShear) * mobileShear * 0.18 * depth * dt;
+        body.vy -= mobileShear * 0.24 * depth * dt;
       }
       body.vx *= 0.999;
       body.vy *= 0.999;
@@ -327,6 +357,33 @@ function initSandSimulation(kind) {
     const hub = Number(document.querySelector('#hub')?.value || 30);
     context.fillText(`Wasserbewegung · Hub ${hub} mm · ${frequency.toFixed(1)} Hz`, 52, 28);
     drawBodies();
+    const surface = rippleSurface();
+    if (surface.length) {
+      context.strokeStyle = '#8e7049';
+      context.lineWidth = 1.5;
+      context.beginPath();
+      surface.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
+      context.stroke();
+    }
+  }
+
+  function rippleSurface() {
+    const count = 48;
+    const bins = Array(count).fill(floorY);
+    for (const body of bodies) {
+      const index = Math.floor((body.x - 76) / 12);
+      if (index >= 0 && index < count) bins[index] = Math.min(bins[index], body.y - body.radius);
+    }
+    for (let i = 0; i < count; i++) {
+      if (bins[i] === floorY) bins[i] = i ? bins[i - 1] : floorY - 55;
+    }
+    const smooth = bins.map((value, index) => {
+      const start = Math.max(0, index - 1);
+      const end = Math.min(count, index + 2);
+      return bins.slice(start, end).reduce((sum, y) => sum + y, 0) / (end - start);
+    });
+    const relief = Math.max(...smooth) - Math.min(...smooth);
+    return Object.assign(smooth.map((y, index) => [82 + index * 12, y]), {relief, values: smooth});
   }
 
   function slopeMeasurements() {
@@ -376,8 +433,11 @@ function initSandSimulation(kind) {
         : `Schieber steht bei etwa ${Math.round((pistonX - 105) / 4)} mm. Die farbigen Lagen zeigen die Kornbewegung.`;
     } else if (kind === 'ripple') {
       const frequency = Number(document.querySelector('#freq')?.value || 0.8);
+      const relief = rippleSurface().relief;
       status.textContent = playing
-        ? `Oszillierende Strömung · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${bodies.length} Körner im Bett.`
+        ? relief > 6
+          ? `Rippelbildung im Kornbett sichtbar · etwa ${Math.floor(elapsed * frequency)} Zyklen · Relief ${relief.toFixed(1)} Pixel.`
+          : `Oszillierende Strömung · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${bodies.length} Körner im Bett.`
         : `Wasser steht still · ${Math.floor(elapsed * frequency)} simulierte Zyklen. Starte die Strömung, um das Kornbett zu bewegen.`;
     } else {
       const measurements = slopeMeasurements();
@@ -417,7 +477,7 @@ function initSandSimulation(kind) {
         while (spawnTimer >= 0.045 && spawned < targetCount) {
           spawnTimer -= 0.045;
           const properties = materialProperties();
-          addGrain(360 + (random() - 0.5) * 5, 78, properties.radius, properties.color);
+          addGrain(360 + (random() - 0.5) * 5, 78, grainRadius(), properties.color);
           spawned++;
         }
         physicsStep(dt);
@@ -428,6 +488,12 @@ function initSandSimulation(kind) {
     if (kind === 'fold') drawFold();
     else if (kind === 'ripple') drawRipple();
     else drawSlope();
+    canvas.dataset.currentGrain = grainSizeSelect.value;
+    canvas.dataset.grainCount = String(bodies.length);
+    if (kind === 'ripple') {
+      canvas.dataset.rippleRelief = rippleSurface().relief.toFixed(1);
+      canvas.dataset.rippleCycles = String(Math.floor(elapsed * Number(document.querySelector('#freq')?.value || 0.8)));
+    }
     updateStatus();
     play.setAttribute('aria-pressed', String(playing));
     play.textContent = playing
@@ -437,6 +503,23 @@ function initSandSimulation(kind) {
   }
 
   if (kind !== 'slope') seedBed();
+  grainSizeSelect.addEventListener('change', () => {
+    playing = false;
+    elapsed = 0;
+    spawned = 0;
+    spawnTimer = 0;
+    settledAt = null;
+    if (kind === 'slope') bodies.length = 0;
+    else seedBed();
+    if (kind === 'fold') {
+      pistonX = 105;
+      const shortening = document.querySelector('#shorten');
+      if (shortening && Number(shortening.value) !== 0) {
+        shortening.value = '0';
+        shortening.dispatchEvent(new Event('input', {bubbles: true}));
+      }
+    }
+  });
   if (amountInput) {
     amountInput.addEventListener('input', () => {
       amountOutput.textContent = `${amountInput.value} Körner`;
