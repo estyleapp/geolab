@@ -21,6 +21,7 @@ function initSandSimulation(kind) {
           <option value="4">4×</option>
         </select>
       </label>
+      ${kind === 'slope' ? '' : `<button type="button" class="ghost" data-add-sand>${kind === 'fold' ? 'Neue Sandschicht oben aufschütten' : 'Sandbett oben ergänzen'}</button>`}
       ${kind === 'slope' ? `
       <label>Material
         <select data-sand-material>
@@ -43,6 +44,7 @@ function initSandSimulation(kind) {
       <button type="button" class="ghost" data-sand-reset>Zurücksetzen</button>
     </div>
     <p class="sand-sim-status" role="status" aria-live="polite"></p>
+    <p class="notice">Korngröße und Geschwindigkeit lassen sich auch während der Simulation ändern. Neue Sandschichten übernehmen die ausgewählte Korngröße; vorhandene Körner behalten ihre Größe.</p>
     <p class="notice">${kind === 'ripple' ? 'Die Rippelbildung nutzt ein vereinfachtes Modell für Korntransport und Bettformwachstum. Die Körnerbewegung ist keine hydrodynamische Berechnung.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
   target.append(panel);
 
@@ -50,6 +52,7 @@ function initSandSimulation(kind) {
   const context = canvas.getContext('2d');
   const play = panel.querySelector('[data-sand-play]');
   const reset = panel.querySelector('[data-sand-reset]');
+  const addSand = panel.querySelector('[data-add-sand]');
   const status = panel.querySelector('.sand-sim-status');
   const beatButton = document.querySelector('#beat');
   const bodies = [];
@@ -103,8 +106,8 @@ function initSandSimulation(kind) {
     return {friction: 0.38, color: '#d2ad73'};
   }
 
-  function addGrain(x, y, radius, color, layer = 0) {
-    bodies.push({x, y, vx: 0, vy: 0, radius, color, layer});
+  function addGrain(x, y, radius, color, layer = 0, grainType = grainSizeSelect.value) {
+    bodies.push({x, y, vx: 0, vy: 0, radius, color, layer, grainType});
   }
 
   function seedBed() {
@@ -146,6 +149,35 @@ function initSandSimulation(kind) {
           );
         }
       }
+    }
+  }
+
+  function addSandLayer() {
+    if (!bodies.length) return;
+    const radius = grainRadius();
+    const left = kind === 'ripple' ? 86 : 132;
+    const right = kind === 'ripple' ? 654 : 652;
+    const spacing = radius * 2.25;
+    const columns = Math.max(1, Math.floor((right - left) / spacing));
+    const occupiedWidth = (columns - 1) * spacing;
+    const offset = ((right - left) - occupiedWidth) / 2;
+    const top = bodies.reduce((highest, body) => {
+      const y = kind === 'ripple' ? rippleY(body) : body.y;
+      return Math.min(highest, y - body.radius);
+    }, floorY);
+    const startY = top - radius * 2.2;
+    const color = grainSizeSelect.value === 'fine' ? '#eed7a7'
+      : grainSizeSelect.value === 'medium' ? '#c69b65' : '#8f6845';
+    const layer = kind === 'ripple' ? 0 : bodies.reduce((highest, body) => Math.max(highest, body.layer), 0) + 1;
+    for (let index = 0; index < columns; index++) {
+      const stagger = index % 2 ? radius * 0.35 : 0;
+      addGrain(left + offset + index * spacing, startY + stagger, radius, color, layer, grainSizeSelect.value);
+    }
+    if (kind === 'ripple') growRippleBed(0);
+    playing = true;
+    settledAt = null;
+    if (kind === 'ripple' && !beatButton?.textContent.includes('stoppen')) {
+      if (beatButton) beatButton.click();
     }
   }
 
@@ -293,11 +325,17 @@ function initSandSimulation(kind) {
     const frequency = Number(document.querySelector('#freq')?.value || 0.8);
     const hub = Number(document.querySelector('#hub')?.value || 30);
     const forcing = hub * frequency;
-    const criticalForcing = 14 + grainRadius() * 0.8;
+    const surfaceGrains = bodies.filter(body => body.layer <= 1);
+    const surfaceRadius = surfaceGrains.length
+      ? surfaceGrains.reduce((sum, body) => sum + body.radius, 0) / surfaceGrains.length
+      : grainRadius();
+    const grainFactor = surfaceGrains.length
+      ? surfaceGrains.reduce((sum, body) => sum + (body.grainType === 'fine' ? 1.5 : body.grainType === 'medium' ? 1 : 0.45), 0) / surfaceGrains.length
+      : grainSizeSelect.value === 'fine' ? 1.5 : grainSizeSelect.value === 'medium' ? 1 : 0.45;
+    const criticalForcing = 14 + surfaceRadius * 0.8;
     const mobility = Math.max(0, Math.min(1, (forcing - criticalForcing) / 16));
-    const grainFactor = grainSizeSelect.value === 'fine' ? 1.5 : grainSizeSelect.value === 'medium' ? 1 : 0.45;
     const growthRate = Math.min(2.5, Math.max(0, forcing - criticalForcing) * 0.13) * grainFactor;
-    const maximumAmplitude = grainRadius() * 5;
+    const maximumAmplitude = surfaceRadius * 5;
     const previousAmplitude = rippleAmplitude;
     rippleAmplitude = Math.min(maximumAmplitude, rippleAmplitude + growthRate * mobility * dt);
     const addedHeight = rippleAmplitude - previousAmplitude;
@@ -573,6 +611,11 @@ function initSandSimulation(kind) {
     canvas.dataset.currentGrain = grainSizeSelect.value;
     canvas.dataset.grainCount = String(bodies.length);
     canvas.dataset.simulationSpeed = speedSelect.value;
+    canvas.dataset.simulationTime = elapsed.toFixed(2);
+    for (const grainType of ['fine', 'medium', 'coarse']) {
+      const suffix = grainType[0].toUpperCase() + grainType.slice(1);
+      canvas.dataset[`grainCount${suffix}`] = String(bodies.filter(body => body.grainType === grainType).length);
+    }
     if (kind === 'fold') canvas.dataset.foldRelief = foldRelief().toFixed(1);
     else if (kind === 'ripple') {
       canvas.dataset.rippleRelief = rippleSurface().relief.toFixed(1);
@@ -587,23 +630,6 @@ function initSandSimulation(kind) {
   }
 
   if (kind !== 'slope') seedBed();
-  grainSizeSelect.addEventListener('change', () => {
-    playing = false;
-    elapsed = 0;
-    spawned = 0;
-    spawnTimer = 0;
-    settledAt = null;
-    if (kind === 'slope') bodies.length = 0;
-    else seedBed();
-    if (kind === 'fold') {
-      pistonX = 105;
-      const shortening = document.querySelector('#shorten');
-      if (shortening && Number(shortening.value) !== 0) {
-        shortening.value = '0';
-        shortening.dispatchEvent(new Event('input', {bubbles: true}));
-      }
-    }
-  });
   if (amountInput) {
     amountInput.addEventListener('input', () => {
       amountOutput.textContent = `${amountInput.value} Körner`;
@@ -623,6 +649,7 @@ function initSandSimulation(kind) {
       spawned = 0;
     }
   });
+  addSand?.addEventListener('click', addSandLayer);
   reset.addEventListener('click', () => {
     if (kind === 'ripple' && beatButton?.textContent === 'Taktgeber stoppen') beatButton.click();
     playing = false;

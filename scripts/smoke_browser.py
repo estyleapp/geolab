@@ -68,12 +68,18 @@ def run():
                     before = simulation.screenshot()
                     page.locator('[data-sand-play]').click()
                     expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'true')
+                    if route == 'fold':
+                        page.locator('[data-sim-speed]').select_option('4')
+                        expect(simulation).to_have_attribute('data-simulation-speed', '4')
                     if route == 'ripple':
                         expect(page.locator('#beat')).to_contain_text('Taktgeber stoppen')
                     page.wait_for_timeout(800)
                     assert simulation.screenshot() != before, f'{route} simulation did not change when played'
                     if route == 'fold':
                         expect(page.locator('.sand-sim-status')).to_contain_text('Schieber steht', timeout=5000)
+                        assert float(simulation.get_attribute('data-simulation-time')) > 1.5, (
+                            'Changing simulation speed while running did not accelerate simulation time'
+                        )
                         relief = float(simulation.get_attribute('data-fold-relief'))
                         assert relief > initial_relief + 2, f'Compressed layers did not buckle: {initial_relief:.1f}px to {relief:.1f}px'
                         before = simulation.screenshot()
@@ -81,6 +87,20 @@ def run():
                         page.locator('[data-sand-play]').click()
                         page.wait_for_timeout(800)
                         assert simulation.screenshot() != before, 'Fold slider did not change simulated layers'
+                        fine_count = int(simulation.get_attribute('data-grain-count-fine'))
+                        before = simulation.screenshot()
+                        page.locator('[data-grain-size]').select_option('coarse')
+                        expect(simulation).to_have_attribute('data-current-grain', 'coarse')
+                        assert int(simulation.get_attribute('data-grain-count-fine')) == fine_count, (
+                            'Changing grain size should preserve grains already in the bed'
+                        )
+                        page.locator('[data-add-sand]').click()
+                        page.wait_for_function(
+                            "(selector) => Number(document.querySelector(selector).dataset.grainCountCoarse) > 0",
+                            '.sand-canvas',
+                        )
+                        assert int(simulation.get_attribute('data-grain-count')) > fine_count
+                        assert simulation.screenshot() != before, 'Adding a coarse layer did not change the visible sand bed'
                     elif route == 'ripple':
                         page.wait_for_timeout(3500)
                         relief = float(simulation.get_attribute('data-ripple-relief'))
