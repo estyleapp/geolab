@@ -15,7 +15,7 @@ SOURCE = ROOT
 MODELS = ROOT / 'modelle'
 OUT = ROOT / '_site'
 APP = ('index.html', 'style.css', 'app.js', 'guide.js', 'research-v3.js',
-       'anleitung.html', 'anleitung.js', 'stl-viewer.js',
+       'anleitung.html', 'anleitung.js', 'stl-viewer.js', 'sand-simulation.js',
        'manifest.webmanifest', 'stand.html', 'assets/icon-192.png', 'assets/icon-512.png')
 PUBLIC_MODELS = ('START_HIER.md', 'STL_PRUEFUNG.txt',
                  'STL/GeoFold_Base.stl', 'STL/GeoFold_Pusher.stl', 'STL/GeoRipple_Tray.stl',
