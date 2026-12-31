@@ -38,3 +38,8 @@
 @media(max-width:520px){.sand-simulation{border-radius:17px}.sand-simulation .sand-sim-heading{align-items:flex-start;gap:10px}.sand-simulation .sand-sim-icon{flex-basis:48px;width:48px;height:48px;border-radius:15px;font-size:1.55rem}.sand-simulation .sand-sim-options{align-items:stretch}.sand-simulation .sand-sim-options label,.sand-simulation .sand-sim-options [data-sea-controls] label{min-width:100%}.sand-simulation .sand-sim-options button,.sand-simulation .sand-sim-controls button{width:100%}}
 @media(prefers-reduced-motion:reduce){.sand-simulation .sand-sim-controls button{transition:none}}
 .sand-simulation-ripple .sand-canvas{aspect-ratio:720/420}
+.ripple-model{margin:14px 0;padding:14px;border:1px solid #d5bd85;border-radius:16px;background:#fff9ed}
+.ripple-model h4{margin:0;color:#56391d;font-size:1.05rem}
+.ripple-model p{margin:6px 0 10px;color:#604c31;font-size:.9rem}
+.ripple-model .ripple-model-note{margin:8px 0 0;font-size:.83rem}
+.ripple-profile{display:block;width:100%;height:auto;aspect-ratio:720/200;border:2px solid #fffefa;border-radius:10px}
