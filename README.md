@@ -69,4 +69,6 @@ Die 3D-Vorschau in jeder Station verwendet WebGL und die mitgelieferten ASCII-ST
 
 Die Sandsimulation kann über „Vollbild öffnen“ in einer bildschirmfüllenden Ansicht betrachtet werden. „Vollbild schließen“ oder Esc beendet sie wieder; wenn der Browser echtes Vollbild nicht unterstützt, verwendet GeoLab eine erweiterte Dialogansicht.
 
+Die Körnerphysik wird in festen Zeitschritten mit begrenzter Nachberechnung ausgeführt, damit Animation und Berechnung bei unterschiedlichen Bildraten stabiler bleiben. Die Kontakte sind gedämpft, und die Reibung eines Korns bleibt auch erhalten, wenn später weiteres Material hinzugefügt wird. Das bleibt ein vereinfachtes zweidimensionales Modell, keine validierte DEM- oder Strömungssimulation.
+
 Physische Drucke, QR-Scan, iOS-/Android-Installation, tatsächlichen Offline-Betrieb und Standablauf vor dem Wettbewerb prüfen. Die Modelle sind nicht physisch erprobt.

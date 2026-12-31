@@ -72,6 +72,9 @@ function initSandSimulation(kind) {
   let frameId = 0;
   let lastTime = 0;
   let elapsed = 0;
+  let accumulator = 0;
+  const fixedStep = 1 / 60;
+  const maxStepsPerFrame = 8;
   let rippleAmplitude = 0;
   let pistonX = 105;
   let playing = false;
@@ -91,6 +94,7 @@ function initSandSimulation(kind) {
   const amountOutput = panel.querySelector('[data-sand-amount-out]');
   const syncRipplePlayback = event => {
     playing = event.detail.playing;
+    if (!playing) accumulator = 0;
   };
   if (kind === 'ripple') window.addEventListener('geolab:ripple-playback', syncRipplePlayback);
 
@@ -114,12 +118,17 @@ function initSandSimulation(kind) {
   }
 
   function addGrain(x, y, radius, color, layer = 0, grainType = grainSizeSelect.value) {
-    bodies.push({x, y, vx: 0, vy: 0, radius, color, layer, grainType});
+    const materialType = material();
+    bodies.push({
+      x, y, vx: 0, vy: 0, radius, color, layer, grainType, materialType,
+      friction: materialProperties(materialType).friction
+    });
   }
 
   function seedBed() {
     bodies.length = 0;
     addedLayers = 0;
+    accumulator = 0;
     rippleAmplitude = 0;
     const radius = grainRadius();
     if (kind === 'fold') {
@@ -216,6 +225,7 @@ function initSandSimulation(kind) {
         kind === 'ripple' ? 0 : layer, grainSizeSelect.value);
     }
     addedLayers++;
+    if (!playing) accumulator = 0;
     playing = true;
     settledAt = null;
     if (kind === 'ripple' && !beatButton?.textContent.includes('stoppen')) {
@@ -275,7 +285,6 @@ function initSandSimulation(kind) {
       bucket.push(i);
     }
 
-    const friction = materialProperties().friction;
     for (let i = 0; i < bodies.length; i++) {
       const a = bodies[i];
       const cellX = Math.floor(a.x / cellSize);
@@ -316,6 +325,7 @@ function initSandSimulation(kind) {
             b.vy += impulse * ny / massB;
 
             const tangentSpeed = relativeX * -ny + relativeY * nx;
+            const friction = (a.friction + b.friction) / 2;
             const tangentImpulse = Math.max(-friction * impulse, Math.min(friction * impulse, -tangentSpeed / inverseMass));
             a.vx += tangentImpulse * ny / massA;
             a.vy -= tangentImpulse * nx / massA;
@@ -591,7 +601,7 @@ function initSandSimulation(kind) {
   function updateStatus() {
     if (kind === 'fold') {
       status.textContent = playing
-        ? 'Der Schieber bewegt sich; die Körner werden durch Kontakt und Reibung umgelagert.'
+        ? `Der Schieber bewegt sich · ${elapsed.toFixed(1)} simulierte Sekunden · ${speedSelect.value}×.`
         : `Schieber steht bei etwa ${Math.round((pistonX - 105) / 4)} mm. Die farbigen Lagen zeigen die Kornbewegung.`;
     } else if (kind === 'ripple') {
       const frequency = Number(document.querySelector('#freq')?.value || 0.8);
@@ -604,7 +614,7 @@ function initSandSimulation(kind) {
     } else {
       const measurements = slopeMeasurements();
       status.textContent = playing
-        ? `Körner rieseln und lagern sich ab · ${bodies.length} Körner freigesetzt.`
+        ? `Körner rieseln und lagern sich ab · ${bodies.length} Körner · ${elapsed.toFixed(1)} simulierte Sekunden · ${speedSelect.value}×.`
         : measurements
           ? `Kornhaufen im 2D-Modell · berechneter Silhouettenwinkel etwa ${measurements.angle.toFixed(0)}°; nicht mit Messwerten gleichsetzen.`
           : 'Wähle Material und Schüttmenge und starte den Versuch.';
@@ -614,21 +624,23 @@ function initSandSimulation(kind) {
   function frame(time) {
     if (!panel.isConnected) return;
     sizeCanvas();
-    const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.025) : 0;
+    const realDelta = lastTime ? Math.max(0, (time - lastTime) / 1000) : 0;
     lastTime = time;
 
-    if (playing && dt > 0) {
-      const totalStep = dt * Number(speedSelect.value);
-      const steps = Math.ceil(totalStep / 0.025);
-      const step = totalStep / steps;
-      for (let index = 0; index < steps && playing; index++) {
-        elapsed += step;
+    if (playing && realDelta > 0) {
+      accumulator = Math.min(
+        accumulator + Math.min(realDelta, 0.1) * Number(speedSelect.value),
+        fixedStep * maxStepsPerFrame
+      );
+      let steps = 0;
+      while (accumulator >= fixedStep && steps < maxStepsPerFrame && playing) {
+        elapsed += fixedStep;
         if (kind === 'fold') {
           const targetX = 105 + Number(document.querySelector('#shorten')?.value || 0) * 4;
           const distance = targetX - pistonX;
-          const travel = Math.sign(distance) * Math.min(Math.abs(distance), 145 * step);
+          const travel = Math.sign(distance) * Math.min(Math.abs(distance), 145 * fixedStep);
           pistonX += travel;
-          physicsStep(step);
+          physicsStep(fixedStep);
           if (Math.abs(distance) < 1) {
             settledAt ??= elapsed;
             if (elapsed - settledAt > 0.9) playing = false;
@@ -636,21 +648,25 @@ function initSandSimulation(kind) {
             settledAt = null;
           }
         } else if (kind === 'ripple') {
-          growRippleBed(step);
-          physicsStep(step);
+          growRippleBed(fixedStep);
+          physicsStep(fixedStep);
         } else {
           const targetCount = Number(amountInput.value);
-          spawnTimer += step;
+          spawnTimer += fixedStep;
           while (spawnTimer >= 0.045 && spawned < targetCount) {
             spawnTimer -= 0.045;
             const properties = materialProperties();
             addGrain(360 + (random() - 0.5) * 5, 78, grainRadius(), properties.color);
             spawned++;
           }
-          physicsStep(step);
+          physicsStep(fixedStep);
           if (spawned >= targetCount && elapsed > 0.8 + targetCount * 0.045) playing = false;
         }
+        accumulator -= fixedStep;
+        steps++;
       }
+    } else {
+      accumulator = 0;
     }
 
     if (kind === 'fold') drawFold();
@@ -762,9 +778,11 @@ function initSandSimulation(kind) {
       else playing = !playing;
     } else if (kind === 'fold') {
       playing = !playing;
+      accumulator = 0;
       settledAt = null;
     } else {
       playing = true;
+      accumulator = 0;
       elapsed = 0;
       spawnTimer = 0;
       spawned = 0;
@@ -775,6 +793,7 @@ function initSandSimulation(kind) {
     if (kind === 'ripple' && beatButton?.textContent === 'Taktgeber stoppen') beatButton.click();
     playing = false;
     elapsed = 0;
+    accumulator = 0;
     rippleAmplitude = 0;
     spawnTimer = 0;
     spawned = 0;
