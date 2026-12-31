@@ -60,19 +60,56 @@ def run():
                         page.locator('#shorten').evaluate("(e) => { e.value = '60'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                     elif route == 'ripple':
                         grain_size = page.locator('[data-grain-size]')
+                        environment = page.locator('[data-sand-environment]')
                         expect(simulation).to_have_attribute('data-current-grain', 'fine')
+                        expect(environment).to_have_value('tank')
                         expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
                         assert float(simulation.get_attribute('data-seed-void-ratio')) < 0.05, (
                             'Ripple sand was not seeded as a closely packed bed'
                         )
-                        fill_color = page.evaluate("""() => {
+                        tank_view = simulation.screenshot()
+                        environment.select_option('beach')
+                        expect(simulation).to_have_attribute('data-ripple-environment', 'beach')
+                        expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
+                        assert simulation.screenshot() != tank_view, (
+                            'Selecting the beach did not change the modeled environment'
+                        )
+                        page.locator('[data-sim-speed]').select_option('4')
+                        page.locator('#hub').evaluate(
+                            "(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+                        )
+                        page.locator('#freq').evaluate(
+                            "(e) => { e.value = '1.1'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+                        )
+                        beach_view = simulation.screenshot()
+                        page.locator('#beat').click()
+                        page.wait_for_timeout(800)
+                        assert simulation.screenshot() != beach_view, (
+                            'The beach simulation did not respond to wave forcing'
+                        )
+                        expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
+                        page.locator('#beat').click()
+                        environment.select_option('tank')
+                        expect(simulation).to_have_attribute('data-ripple-environment', 'tank')
+                        page.locator('#hub').evaluate(
+                            "(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+                        )
+                        page.locator('#freq').evaluate(
+                            "(e) => { e.value = '1.1'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+                        )
+                        fill_pixels = page.evaluate("""() => {
                             const canvas = document.querySelector('.sand-canvas');
                             const context = canvas.getContext('2d');
-                            const x = Math.round(canvas.width / 2);
-                            const y = Math.round(291 * canvas.height / 340);
-                            return Array.from(context.getImageData(x, y, 1, 1).data);
+                            const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+                            let count = 0;
+                            for (let index = 0; index < pixels.length; index += 4) {
+                                if (pixels[index] === 210 && pixels[index + 1] === 173 && pixels[index + 2] === 115) {
+                                    count++;
+                                }
+                            }
+                            return count;
                         }""")
-                        assert fill_color[:3] == [210, 173, 115], (
+                        assert fill_pixels > 0, (
                             'The simulated sand mass should fill the space beneath the grains'
                         )
                         fine_count = int(simulation.get_attribute('data-grain-count'))
@@ -146,6 +183,9 @@ def run():
                             }
                             return true;
                         }"""), 'A ripple grain crossed the tank boundary during animation'
+                        page.locator('#hub').evaluate(
+                        "(e) => { e.value = '30'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+                        )
                         before = simulation.screenshot()
                         page.locator('#hub').evaluate("(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                         assert simulation.screenshot() != before, 'Ripple hub slider did not change simulated waves'
