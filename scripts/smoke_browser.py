@@ -84,6 +84,74 @@ def run():
                         expect(page.locator('button[data-ripple-view="model"]')).to_have_attribute('aria-pressed', 'true')
                         expect(simulation).to_have_attribute('data-ripple-view', 'model')
                         expect(page.locator('[data-ripple-guidance]')).to_contain_text('Starte die Wellen')
+                        grain_pixels = """canvas => {
+                            const {width, height} = canvas;
+                            const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+                            let outlines = 0, volcanic = 0;
+                            for (let y = Math.floor(height * 315 / 420); y < Math.floor(height * 372 / 420); y++) {
+                                for (let x = Math.floor(width * 100 / 720); x < Math.floor(width * 610 / 720); x++) {
+                                    const i = 4 * (y * width + x);
+                                    if (pixels[i] < 190 && pixels[i + 1] < 155 && pixels[i + 2] < 125) outlines++;
+                                    if (pixels[i] < 120 && pixels[i + 1] < 120 && pixels[i + 2] < 120) volcanic++;
+                                }
+                            }
+                            return {outlines, volcanic};
+                        }"""
+                        fine_count = int(simulation.get_attribute('data-grain-count-fine'))
+                        fine_pixels = simulation.evaluate(grain_pixels)
+                        fine_profile = profile.screenshot()
+                        grain_size.select_option('medium')
+                        expect(simulation).to_have_attribute('data-current-grain', 'medium')
+                        assert int(simulation.get_attribute('data-grain-count-fine')) == fine_count
+                        assert simulation.evaluate(grain_pixels) == fine_pixels, (
+                            'Selecting a new grain size must not change the existing bed'
+                        )
+                        page.locator('[data-sand-reset]').click()
+                        page.wait_for_function(
+                            "Number(document.querySelector('.sand-canvas').dataset.grainCountMedium) > 0"
+                        )
+                        medium_pixels = simulation.evaluate(grain_pixels)
+                        assert profile.screenshot() != fine_profile, (
+                            'Medium grains should also be visible in the magnified ripple model'
+                        )
+                        grain_size.select_option('coarse')
+                        page.locator('[data-sand-reset]').click()
+                        page.wait_for_function(
+                            "Number(document.querySelector('.sand-canvas').dataset.grainCountCoarse) > 0"
+                        )
+                        coarse_pixels = simulation.evaluate(grain_pixels)
+                        assert fine_pixels['outlines'] > medium_pixels['outlines'] > coarse_pixels['outlines'] > 100, (
+                            'Fine, medium, and coarse grains must be visibly distinct in the main model'
+                        )
+                        material.select_option('volcanic')
+                        page.locator('[data-sand-reset]').click()
+                        page.wait_for_function(
+                            "Number(document.querySelector('.sand-canvas').dataset.materialCountVolcanic) > 0"
+                        )
+                        assert simulation.evaluate(grain_pixels)['volcanic'] > 100, (
+                            'A reset bed should show the selected volcanic material'
+                        )
+                        material.select_option('quartz')
+                        grain_size.select_option('fine')
+                        page.locator('[data-sand-reset]').click()
+                        expect(simulation).to_have_attribute('data-grain-count-coarse', '0')
+                        grain_size.select_option('coarse')
+                        material.select_option('volcanic')
+                        page.locator('[data-add-sand]').click()
+                        page.wait_for_function(
+                            "Number(document.querySelector('.sand-canvas').dataset.materialCountVolcanic) > 0"
+                        )
+                        expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'true')
+                        page.locator('[data-sand-play]').click()
+                        expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'false')
+                        assert int(simulation.get_attribute('data-grain-count-fine')) == fine_count
+                        assert simulation.evaluate(grain_pixels)['volcanic'] > 20, (
+                            'A coarse volcanic layer must be visible above the existing fine sand'
+                        )
+                        material.select_option('quartz')
+                        grain_size.select_option('fine')
+                        page.locator('[data-sand-reset]').click()
+                        expect(simulation).to_have_attribute('data-material-count-volcanic', '0')
                         bed_relief = """canvas => {
                             const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
                             const heights = [];
@@ -92,7 +160,8 @@ def run():
                                     const px = Math.min(canvas.width - 1, Math.floor(x * canvas.width / 720));
                                     const py = Math.min(canvas.height - 1, Math.floor(y * canvas.height / 420));
                                     const i = (py * canvas.width + px) * 4;
-                                    if (pixels[i] === 210 && pixels[i + 1] === 173 && pixels[i + 2] === 115) {
+                                    if (pixels[i] >= 130 && pixels[i] > pixels[i + 1] + 15
+                                        && pixels[i + 1] > pixels[i + 2] + 10) {
                                         heights.push(y);
                                         break;
                                     }

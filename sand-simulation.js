@@ -53,6 +53,7 @@ function initSandSimulation(kind) {
           <option value="medium">Mittlere Körner</option>
           <option value="coarse">Grobe Körner</option>
         </select>
+        ${kind === 'ripple' ? '<small>Für ein neues Sandbett: Korngröße wählen und zurücksetzen. Für eine neue Schicht: Sandbett ergänzen.</small>' : ''}
       </label>
       <label>Simulationsgeschwindigkeit
         <select data-sim-speed>
@@ -78,15 +79,15 @@ function initSandSimulation(kind) {
       <button type="button" data-ripple-view="model" aria-pressed="true">Rippelmodell</button>
       <button type="button" data-ripple-view="grains" aria-pressed="false">Körneransicht</button>
     </div>
-    <p class="ripple-view-description" data-ripple-view-description>Rippelmodell: schematische Sandoberfläche, zur besseren Sichtbarkeit vergrößert.</p>
+    <p class="ripple-view-description" data-ripple-view-description>Rippelmodell: schematische Sandoberfläche mit sichtbar dargestellten Körnern.</p>
     <p class="ripple-guidance" data-ripple-guidance role="status" aria-live="polite"></p>` : ''}
     <canvas class="sand-canvas" width="720" height="${kind === 'ripple' ? 420 : 340}" role="img"
       aria-label="Zweidimensionale Sandsimulation für ${kind === 'fold' ? 'die Gebirgsfaltung' : kind === 'ripple' ? 'die Sandrippel' : 'den Schüttkegel'}"></canvas>
     ${kind === 'ripple' ? `<section class="ripple-model" aria-labelledby="ripple-model-title">
       <h4 id="ripple-model-title">🔍 Rippel-Lupe: So kann ein Muster wachsen</h4>
-      <p>Hier siehst du das Rippelmodell noch größer. Es zeigt nicht die Oberfläche der Körneransicht.</p>
+      <p>Hier siehst du das Rippelmodell und eine Auswahl seiner Körner vergrößert. Es zeigt nicht die Oberfläche der Körneransicht.</p>
       <canvas class="ripple-profile" width="720" height="200" role="img"
-        aria-label="Schematisches Modell einer Sandoberfläche; die Höhe ist zur besseren Sichtbarkeit vergrößert"></canvas>
+        aria-label="Schematisches Modell einer Sandoberfläche; Körner und Höhe sind zur besseren Sichtbarkeit vergrößert"></canvas>
       <p class="ripple-profile-status"></p>
       <p class="ripple-model-note">Kleine Unebenheiten können bei genügend Strömung wachsen. Das Modell ist schematisch und nicht maßstabsgetreu; es sagt keine echten Rippelhöhen vorher.</p>
     </section>` : ''}
@@ -103,8 +104,8 @@ function initSandSimulation(kind) {
     </div>
     <p class="sand-sim-status" role="status" aria-live="polite"></p>
     <p class="sand-fullscreen-status" data-fullscreen-status role="status" hidden></p>
-    <p class="notice">Korngröße und Geschwindigkeit lassen sich auch während der Simulation ändern. Neue Sandschichten übernehmen ausgewählte Korngröße und Sandart; vorhandene Körner behalten ihre Eigenschaften. Zu jeder Sandart gibt es einen Lernimpuls.</p>
-    <p class="notice">${kind === 'ripple' ? 'Im offenen Meer wird die bodennahe Wellenbewegung aus linearer Wellentheorie abgeschätzt. In Becken und Strand wird die bewegte Schale angenähert. Rippelmodell und Rippel-Lupe zeigen dasselbe schematische Bettmodell. Die Körneransicht zeigt die getrennt berechneten Partikel; das Bettmodell wirkt nicht auf sie zurück.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die farbige Füllung zwischen den Kreisen zeigt den zusammenhängenden Sandkörper; Porenräume werden nicht berechnet. Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
+    <p class="notice">Korngröße und Geschwindigkeit lassen sich auch während der Simulation ändern. Neue Sandschichten übernehmen ausgewählte Korngröße und Sandart; vorhandene Körner behalten ihre Eigenschaften. ${kind === 'ripple' ? 'Mit „Zurücksetzen“ beginnt ein neues Sandbett mit der ausgewählten Korngröße und Sandart. ' : ''}Zu jeder Sandart gibt es einen Lernimpuls.</p>
+    <p class="notice">${kind === 'ripple' ? 'Im offenen Meer wird die bodennahe Wellenbewegung aus linearer Wellentheorie abgeschätzt. In Becken und Strand wird die bewegte Schale angenähert. Rippelmodell und Rippel-Lupe zeigen dasselbe schematische Bettmodell. Dafür werden die Körner zur Veranschaulichung auf das Rippelbett übertragen; ihre dargestellten Positionen sind nicht ihre berechneten Positionen. Die Körneransicht zeigt die getrennt berechneten Partikel; das Bettmodell wirkt nicht auf sie zurück.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die farbige Füllung zwischen den Kreisen zeigt den zusammenhängenden Sandkörper; Porenräume werden nicht berechnet. Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
   target.append(panel);
 
   const canvas = panel.querySelector('canvas');
@@ -388,10 +389,10 @@ function initSandSimulation(kind) {
       button.setAttribute('aria-pressed', String(button.dataset.rippleView === view));
     }
     rippleViewDescription.textContent = view === 'model'
-      ? 'Rippelmodell: schematische Sandoberfläche, zur besseren Sichtbarkeit vergrößert.'
+      ? 'Rippelmodell: schematische Sandoberfläche mit zur Anschauung übertragenen Körnern.'
       : 'Körneransicht: getrennt berechnete Körner und Sandschichten; sie bilden nicht das Rippelmodell ab.';
     canvas.setAttribute('aria-label', view === 'model'
-      ? 'Schematisches Rippelmodell im Wasser; die Sandoberfläche ist vergrößert'
+      ? 'Schematisches Rippelmodell im Wasser mit zur Anschauung dargestellten Sandkörnern'
       : 'Zweidimensionale Körnersimulation für die Sandrippel');
     canvas.dataset.rippleView = view;
   }
@@ -438,6 +439,7 @@ function initSandSimulation(kind) {
       const columns = Math.min(116, Math.floor(536 / (radius * 2)));
       const rows = Math.min(12, Math.floor(72 / spacing));
       const columnSpacing = 536 / columns;
+      const bedColor = material() === 'quartz' ? null : materialProperties().color;
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < columns; col++) {
           const stagger = row % 2 ? columnSpacing / 2 : 0;
@@ -450,7 +452,7 @@ function initSandSimulation(kind) {
             x + (random() - 0.5) * seedJitter,
             floorHeightAt(x) - radius - row * spacing + seedWave + (random() - 0.5) * seedJitter,
             radius,
-            row >= rows - 2 ? '#d9b47c' : '#c79e69',
+            bedColor || (row >= rows - 2 ? '#d9b47c' : '#c79e69'),
             rows - row - 1
           );
         }
@@ -852,9 +854,22 @@ function initSandSimulation(kind) {
     context.fillRect(0, 0, 720, canvasHeight);
   }
 
-  function drawBodies() {
+  function drawGrain(targetContext, body, x, y, radius, illustrative) {
+    targetContext.beginPath();
+    targetContext.arc(x, y, radius, 0, Math.PI * 2);
+    targetContext.fillStyle = body.color;
+    targetContext.fill();
+    targetContext.strokeStyle = illustrative ? '#715339cc' : '#755e4380';
+    targetContext.lineWidth = illustrative ? 1.1 : 0.8;
+    targetContext.stroke();
+    targetContext.beginPath();
+    targetContext.arc(x - radius * 0.28, y - radius * 0.3, Math.max(0.7, radius * 0.2), 0, Math.PI * 2);
+    targetContext.fillStyle = '#fff8e4a0';
+    targetContext.fill();
+  }
+
+  function drawBodies(targetContext = context, positionFor = null) {
     for (const body of bodies) {
-      const y = kind === 'ripple' ? rippleY(body) : body.y;
       const positions = [body.x];
       if (isOpenSea()) {
         const {left, right, width} = rippleBounds();
@@ -862,19 +877,29 @@ function initSandSimulation(kind) {
         if (right - body.x < body.radius) positions.push(body.x - width);
       }
       for (const x of positions) {
-        context.beginPath();
-        context.arc(x, y, body.radius, 0, Math.PI * 2);
-        context.fillStyle = body.color;
-        context.fill();
-        context.strokeStyle = '#755e4380';
-        context.lineWidth = 0.8;
-        context.stroke();
-        context.beginPath();
-        context.arc(x - body.radius * 0.28, y - body.radius * 0.3, Math.max(0.7, body.radius * 0.2), 0, Math.PI * 2);
-        context.fillStyle = '#fff8e4a0';
-        context.fill();
+        const [drawX, drawY] = positionFor
+          ? positionFor(body, x)
+          : [x, kind === 'ripple' ? rippleY(body) : body.y];
+        drawGrain(targetContext, body, drawX, drawY, body.radius, Boolean(positionFor));
       }
     }
+  }
+
+  function interpolateSurface(surface, x) {
+    const position = Math.max(0, Math.min(surface.length - 1,
+      (x - surface[0][0]) / (surface[1][0] - surface[0][0])));
+    const index = Math.floor(position);
+    const next = Math.min(index + 1, surface.length - 1);
+    return surface[index][1] + (surface[next][1] - surface[index][1]) * (position - index);
+  }
+
+  function projectedGrainY(body, sourceSurface, targetTop, targetFloor, radius = body.radius) {
+    const sourceTop = interpolateSurface(sourceSurface, body.x);
+    const sourceFloor = floorHeightAt(body.x);
+    const depthFraction = Math.max(0, Math.min(1,
+      (rippleY(body) - sourceTop) / Math.max(1, sourceFloor - sourceTop)));
+    const y = targetTop + depthFraction * (targetFloor - targetTop);
+    return Math.max(targetTop + radius, Math.min(targetFloor - radius, y));
   }
 
   function drawFold() {
@@ -949,14 +974,11 @@ function initSandSimulation(kind) {
     context.lineTo(surface[0][0], floorHeightAt(surface[0][0]));
     context.closePath();
     context.clip();
-    context.fillStyle = '#fff4d080';
-    for (let x = 66; x < 660; x += 13) {
-      for (let depth = 7; depth < thickness + 18; depth += 12) {
-        context.beginPath();
-        context.arc(x + (depth % 3) * 2, floorHeightAt(x) - depth, 1.3, 0, Math.PI * 2);
-        context.fill();
-      }
-    }
+    const sourceSurface = rippleSurface();
+    drawBodies(context, (body, x) => [
+      x,
+      projectedGrainY(body, sourceSurface, interpolateSurface(surface, x), floorHeightAt(x))
+    ]);
     context.restore();
     context.strokeStyle = '#8e7049';
     context.lineWidth = 2;
@@ -1100,7 +1122,7 @@ function initSandSimulation(kind) {
     ctx.fillStyle = '#35616b';
     ctx.font = '14px system-ui, sans-serif';
     ctx.fillText('Wasser', 20, 25);
-    ctx.fillText('Sand · Höhe vergrößert', 20, 186);
+    ctx.fillText('Sand · Körner und Höhe vergrößert', 20, 186);
     ctx.beginPath();
     const xAt = index => 16 + index * 688 / (profileCount - 1);
     const yAt = height => 110 - height * 2.5;
@@ -1118,13 +1140,21 @@ function initSandSimulation(kind) {
     ctx.stroke();
     ctx.save();
     ctx.clip();
-    ctx.fillStyle = '#fff6db88';
-    for (let x = 28; x < 700; x += 22) {
-      for (let y = 124; y < 158; y += 14) {
-        ctx.beginPath();
-        ctx.arc(x + (y % 3) * 3, y, 1.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    const sourceSurface = rippleSurface();
+    const modelSurface = profileHeights.map((value, index) => [
+      58 + index * 604 / (profileCount - 1), yAt(value)
+    ]);
+    const magnifiedGrains = new Map();
+    for (const body of bodies) {
+      const x = 16 + (body.x - 58) * 688 / 604;
+      const radius = body.radius * 2.2;
+      const y = projectedGrainY(body, sourceSurface, interpolateSurface(modelSurface, body.x), 164, radius);
+      const key = `${Math.floor(x / 14)},${Math.floor(y / 14)}`;
+      const current = magnifiedGrains.get(key);
+      if (!current || body.radius > current.body.radius) magnifiedGrains.set(key, {body, x, y, radius});
+    }
+    for (const grain of magnifiedGrains.values()) {
+      drawGrain(ctx, grain.body, grain.x, grain.y, grain.radius, true);
     }
     ctx.restore();
     const relief = Math.max(...profileHeights) - Math.min(...profileHeights);
