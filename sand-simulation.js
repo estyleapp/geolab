@@ -11,8 +11,33 @@ function initSandSimulation(kind) {
         <select data-sand-environment>
           <option value="tank">Wasserbecken</option>
           <option value="beach">Flacher Strand</option>
+          <option value="sea">Offenes Meer</option>
         </select>
       </label>` : ''}
+      ${kind === 'ripple' ? `<div class="row" data-sea-controls hidden>
+        <label>Wellenhöhe
+          <select data-sea-wave-height>
+            <option value="0.3">0,3 m</option>
+            <option value="0.6" selected>0,6 m</option>
+            <option value="1">1,0 m</option>
+          </select>
+        </label>
+        <label>Wassertiefe
+          <select data-sea-depth>
+            <option value="2">2 m</option>
+            <option value="4" selected>4 m</option>
+            <option value="8">8 m</option>
+          </select>
+        </label>
+        <label>Wellenperiode
+          <select data-sea-period>
+            <option value="4">4 s</option>
+            <option value="6" selected>6 s</option>
+            <option value="8">8 s</option>
+            <option value="10">10 s</option>
+          </select>
+        </label>
+      </div>` : ''}
       <label>Korngröße
         <select data-grain-size>
           <option value="fine">Feiner Sand</option>
@@ -53,7 +78,7 @@ function initSandSimulation(kind) {
     <p class="sand-sim-status" role="status" aria-live="polite"></p>
     <p class="sand-fullscreen-status" data-fullscreen-status role="status" hidden></p>
     <p class="notice">Korngröße und Geschwindigkeit lassen sich auch während der Simulation ändern. Neue Sandschichten übernehmen die ausgewählte Korngröße; vorhandene Körner behalten ihre Größe.</p>
-    <p class="notice">${kind === 'ripple' ? 'Die Bettform wird an der Oberfläche dargestellt. Im Wasserbecken und am flachen Strand setzt Korntransport erst oberhalb einer geschätzten Shields-Schwelle ein; Wasserströmung und Bettform bleiben vereinfacht und unkalibriert.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die farbige Füllung zwischen den Kreisen zeigt den zusammenhängenden Sandkörper; Porenräume werden nicht berechnet. Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
+    <p class="notice">${kind === 'ripple' ? 'Im offenen Meer wird die bodennahe Wellenbewegung aus linearer Wellentheorie (Dispersionsrelation) abgeschätzt. In Becken und Strand wird die bewegte Schale angenähert. Korntransport nutzt eine kritische Shields-Zahl; die Bettform ist weiterhin ein vereinfachtes Anschauungsmodell, keine kalibrierte Vorhersage.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die farbige Füllung zwischen den Kreisen zeigt den zusammenhängenden Sandkörper; Porenräume werden nicht berechnet. Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
   target.append(panel);
 
   const canvas = panel.querySelector('canvas');
@@ -99,15 +124,23 @@ function initSandSimulation(kind) {
   let spawned = 0;
   let settledAt = null;
   let addedLayers = 0;
+  let periodicWrapCount = 0;
   let fallbackBodyOverflow = '';
   let focusBeforeFullscreen = null;
   const floorY = kind === 'ripple' ? 296 : 292;
   const environmentSelect = panel.querySelector('[data-sand-environment]');
+  const seaControls = panel.querySelector('[data-sea-controls]');
+  const seaWaveHeight = panel.querySelector('[data-sea-wave-height]');
+  const seaDepth = panel.querySelector('[data-sea-depth]');
+  const seaPeriod = panel.querySelector('[data-sea-period]');
   const materialSelect = panel.querySelector('[data-sand-material]');
   const grainSizeSelect = panel.querySelector('[data-grain-size]');
   const speedSelect = panel.querySelector('[data-sim-speed]');
   const amountInput = panel.querySelector('[data-sand-amount]');
   const amountOutput = panel.querySelector('[data-sand-amount-out]');
+  const beatRow = beatButton?.parentElement;
+  const beatCount = document.querySelector('#beat-count');
+  const tempo = document.querySelector('#tempo');
   const syncRipplePlayback = event => {
     playing = event.detail.playing;
     if (!playing) accumulator = 0;
@@ -135,6 +168,94 @@ function initSandSimulation(kind) {
     return kind === 'ripple' && environmentSelect?.value === 'beach';
   }
 
+  function isOpenSea() {
+    return kind === 'ripple' && environmentSelect?.value === 'sea';
+  }
+
+  function activeWaveFrequency() {
+    return isOpenSea()
+      ? 1 / Number(seaPeriod.value)
+      : Number(document.querySelector('#freq')?.value || 0.8);
+  }
+
+  function syncWaveControls() {
+    const hidden = isOpenSea();
+    for (const element of [beatRow, beatCount, tempo]) {
+      if (!element) continue;
+      element.hidden = hidden;
+      element.style.display = hidden ? 'none' : '';
+    }
+  }
+
+  function rippleBounds() {
+    return {left: BEACH_LEFT, right: BEACH_RIGHT, width: BEACH_RIGHT - BEACH_LEFT};
+  }
+
+  function seaWaveNumber(frequency, depth) {
+    const omega = 2 * Math.PI * frequency;
+    let waveNumber = Math.max(1e-6, omega * omega / 9.81);
+    for (let iteration = 0; iteration < 12; iteration++) {
+      const kh = waveNumber * depth;
+      const tanh = Math.tanh(kh);
+      const sechSquared = 1 - tanh * tanh;
+      const residual = 9.81 * waveNumber * tanh - omega * omega;
+      const derivative = 9.81 * (tanh + kh * sechSquared);
+      waveNumber = Math.max(1e-6, waveNumber - residual / derivative);
+    }
+    return waveNumber;
+  }
+
+  function seaOrbitalVelocityAmplitude(frequency) {
+    const height = Number(seaWaveHeight.value);
+    const depth = Number(seaDepth.value);
+    const omega = 2 * Math.PI * frequency;
+    const waveNumber = seaWaveNumber(frequency, depth);
+    return height * omega * 0.5 / Math.sinh(waveNumber * depth);
+  }
+
+  function orbitalVelocity(body, phase, frequency) {
+    if (!isOpenSea()) {
+      const stroke = Number(document.querySelector('#hub')?.value || 30) / 1000;
+      return Math.PI * frequency * stroke * Math.sin(localWavePhase(body.x, phase, frequency));
+    }
+    const waveNumber = seaWaveNumber(frequency, Number(seaDepth.value));
+    const grainElevation = grainDiameterMm(body) / 2000;
+    const localPhase = phase - waveNumber * ((body.x - BEACH_LEFT) / 100);
+    return seaOrbitalVelocityAmplitude(frequency) * Math.cosh(waveNumber * grainElevation)
+      * Math.cos(localPhase);
+  }
+
+  function waveFrictionFactor(body, frequency) {
+    if (!isOpenSea()) return WAVE_FRICTION_FACTOR;
+    const depth = Number(seaDepth.value);
+    const omega = 2 * Math.PI * frequency;
+    const velocityAmplitude = seaOrbitalVelocityAmplitude(frequency);
+    const excursion = velocityAmplitude / Math.max(omega, 1e-6);
+    const roughness = Math.max(2.5 * grainDiameterMm(body) / 1000, 1e-5);
+    const relativeExcursion = excursion / roughness;
+    return relativeExcursion <= 1.57
+      ? 0.3
+      : Math.max(0.002, Math.exp(5.213 * relativeExcursion ** -0.194 - 5.977));
+  }
+
+  function waveShear(body, phase, frequency) {
+    const velocity = orbitalVelocity(body, phase, frequency);
+    const friction = waveFrictionFactor(body, frequency);
+    const diameter = grainDiameterMm(body) / 1000;
+    const stress = 0.5 * WATER_DENSITY * friction * velocity * velocity;
+    const shields = stress
+      / ((SAND_DENSITY - WATER_DENSITY) * 9.81 * diameter);
+    const mobility = Math.max(0, Math.min(1, shields / criticalShields(body) - 1));
+    const relativeVelocity = velocity - body.vx / 100;
+    const reynolds = Math.abs(relativeVelocity) * diameter / KINEMATIC_VISCOSITY;
+    const dragCoefficient = reynolds < 1000
+      ? 24 / Math.max(reynolds, 0.01) * (1 + 0.15 * reynolds ** 0.687)
+      : 0.44;
+    const dragAcceleration = 0.75 * WATER_DENSITY / SAND_DENSITY
+      * dragCoefficient * relativeVelocity * Math.abs(relativeVelocity) / diameter;
+    return {velocity, shields, mobility, dragAcceleration};
+  }
+
   function floorHeightAt(x) {
     if (!isBeach()) return floorY;
     const position = Math.max(0, Math.min(1, (x - BEACH_LEFT) / (BEACH_RIGHT - BEACH_LEFT)));
@@ -148,6 +269,10 @@ function initSandSimulation(kind) {
   }
 
   function waterLevelAt(phase) {
+    if (isOpenSea()) {
+      return 100 - Math.min(20, Number(seaWaveHeight.value) * 16)
+        * Math.cos(phase);
+    }
     if (!isBeach()) return 68;
     const hub = Number(document.querySelector('#hub')?.value || 30);
     return BEACH_MEAN_WATER_Y - Math.min(20, hub * 0.4) * Math.sin(phase);
@@ -301,8 +426,12 @@ function initSandSimulation(kind) {
     if (!playing) accumulator = 0;
     playing = true;
     settledAt = null;
-    if (kind === 'ripple' && !beatButton?.textContent.includes('stoppen')) {
-      if (beatButton) beatButton.click();
+    if (kind === 'ripple') {
+      if (isOpenSea()) {
+        playing = true;
+      } else if (!beatButton?.textContent.includes('stoppen') && beatButton) {
+        beatButton.click();
+      }
     }
   }
 
@@ -321,13 +450,24 @@ function initSandSimulation(kind) {
     const left = kind === 'slope' ? 80 : kind === 'ripple' ? 56 : 40;
     const right = kind === 'slope' ? 640 : kind === 'ripple' ? 664 : 680;
     for (const body of bodies) {
-      if (body.x - body.radius < left) {
-        body.x = left + body.radius;
-        body.vx = Math.max(0, body.vx) * 0.12;
-      }
-      if (body.x + body.radius > right) {
-        body.x = right - body.radius;
-        body.vx = Math.min(0, body.vx) * 0.12;
+      if (isOpenSea()) {
+        const width = right - left;
+        if (body.x < left) {
+          body.x += width;
+          periodicWrapCount++;
+        } else if (body.x >= right) {
+          body.x -= width;
+          periodicWrapCount++;
+        }
+      } else {
+        if (body.x - body.radius < left) {
+          body.x = left + body.radius;
+          body.vx = Math.max(0, body.vx) * 0.12;
+        }
+        if (body.x + body.radius > right) {
+          body.x = right - body.radius;
+          body.vx = Math.min(0, body.vx) * 0.12;
+        }
       }
       if (body.y - body.radius < 48) {
         body.y = 48 + body.radius;
@@ -342,12 +482,14 @@ function initSandSimulation(kind) {
         body.x -= normalX * clearance;
         body.y -= normalY * clearance;
       }
-      if (body.x - body.radius < left) {
-        body.x = left + body.radius;
-        body.vx = Math.max(0, body.vx) * 0.12;
-      } else if (body.x + body.radius > right) {
-        body.x = right - body.radius;
-        body.vx = Math.min(0, body.vx) * 0.12;
+      if (!isOpenSea()) {
+        if (body.x - body.radius < left) {
+          body.x = left + body.radius;
+          body.vx = Math.max(0, body.vx) * 0.12;
+        } else if (body.x + body.radius > right) {
+          body.x = right - body.radius;
+          body.vx = Math.min(0, body.vx) * 0.12;
+        }
       }
       clearance = floorClearance(body);
       if (clearance < 0) {
@@ -365,8 +507,7 @@ function initSandSimulation(kind) {
         const tangentX = 1 / normalLength;
         const tangentY = slope / normalLength;
         let tangentSpeed = body.vx * tangentX + body.vy * tangentY;
-        const wavePhase = elapsed * Number(document.querySelector('#freq')?.value || 0.8)
-          * Math.PI * 2;
+        const wavePhase = elapsed * activeWaveFrequency() * Math.PI * 2;
         const effectiveGravity = 980 * (isWet(body, wavePhase)
           ? 1 - WATER_DENSITY / SAND_DENSITY
           : 1);
@@ -387,7 +528,11 @@ function initSandSimulation(kind) {
         body.x = pistonX + 10 + body.radius;
         body.vx = Math.max(0, body.vx) * 0.08;
       }
-      body.x = Math.max(left + body.radius, Math.min(right - body.radius, body.x));
+      if (!isOpenSea()) {
+        body.x = Math.max(left + body.radius, Math.min(right - body.radius, body.x));
+      } else {
+        body.x = left + ((body.x - left) % (right - left) + (right - left)) % (right - left);
+      }
       body.y = Math.max(48 + body.radius, body.y);
       const finalSlope = floorSlopeAt(body.x);
       const finalNormalLength = Math.hypot(finalSlope, 1);
@@ -407,9 +552,14 @@ function initSandSimulation(kind) {
   function resolveContacts() {
     const cellSize = 12;
     const grid = new Map();
+    const {left, right} = rippleBounds();
+    const periodicColumns = Math.ceil((right - left) / cellSize);
+    const cellXFor = x => isOpenSea()
+      ? Math.floor((x - left) / cellSize) % periodicColumns
+      : Math.floor(x / cellSize);
     for (let i = 0; i < bodies.length; i++) {
       const body = bodies[i];
-      const cellX = Math.floor(body.x / cellSize);
+      const cellX = cellXFor(body.x);
       const cellY = Math.floor(body.y / cellSize);
       const key = `${cellX},${cellY}`;
       let bucket = grid.get(key);
@@ -419,16 +569,22 @@ function initSandSimulation(kind) {
 
     for (let i = 0; i < bodies.length; i++) {
       const a = bodies[i];
-      const cellX = Math.floor(a.x / cellSize);
+      const cellX = cellXFor(a.x);
       const cellY = Math.floor(a.y / cellSize);
       for (let gy = cellY - 1; gy <= cellY + 1; gy++) {
         for (let gx = cellX - 1; gx <= cellX + 1; gx++) {
-          const bucket = grid.get(`${gx},${gy}`);
+          const neighborX = isOpenSea() ? (gx + periodicColumns) % periodicColumns : gx;
+          const bucket = grid.get(`${neighborX},${gy}`);
           if (!bucket) continue;
           for (const j of bucket) {
             if (j <= i) continue;
             const b = bodies[j];
-            const dx = b.x - a.x;
+            let dx = b.x - a.x;
+            if (isOpenSea()) {
+              const width = right - left;
+              if (dx > width / 2) dx -= width;
+              else if (dx < -width / 2) dx += width;
+            }
             const dy = b.y - a.y;
             const minimum = a.radius + b.radius;
             const distanceSquared = dx * dx + dy * dy;
@@ -475,32 +631,18 @@ function initSandSimulation(kind) {
 
   function physicsStep(dt) {
     const gravity = kind === 'ripple' ? 900 : 980;
-    const flowFrequency = Number(document.querySelector('#freq')?.value || 0.8);
-    const flowHub = Number(document.querySelector('#hub')?.value || 30);
+    const flowFrequency = activeWaveFrequency();
     const phase = elapsed * flowFrequency * Math.PI * 2;
-    const surface = kind === 'ripple' ? rippleSurface() : null;
     for (const body of bodies) {
       const wavePhase = elapsed * flowFrequency * Math.PI * 2;
       const wet = kind === 'ripple' && isWet(body, wavePhase);
       const effectiveGravity = gravity * (wet ? 1 - WATER_DENSITY / SAND_DENSITY : 1);
       body.vy += effectiveGravity * dt;
       if (kind === 'ripple') {
-        const localPhase = localWavePhase(body.x, phase, flowFrequency);
-        const flowVelocity = Math.PI * flowFrequency * flowHub / 1000 * Math.sin(localPhase);
-        const velocityMetresPerSecond = flowVelocity;
-        const shearStress = 0.5 * WATER_DENSITY * WAVE_FRICTION_FACTOR
-          * velocityMetresPerSecond * velocityMetresPerSecond;
-        const grainDiameterMetres = grainDiameterMm(body) / 1000;
-        const shields = shearStress
-          / ((SAND_DENSITY - WATER_DENSITY) * 9.81 * grainDiameterMetres);
-        const mobility = Math.max(0, Math.min(1, shields / criticalShields(body) - 1));
-        const index = Math.max(0, Math.min(surface.values.length - 1, Math.floor((body.x - 76) / 12)));
-        const distanceFromSurface = Math.max(0, rippleY(body) - body.radius - surface.values[index]);
-        const depth = Math.exp(-distanceFromSurface / 10);
+        const {mobility, dragAcceleration} = waveShear(body, phase, flowFrequency);
         const wetFactor = wet ? 1 : 0;
-        body.vx += Math.sign(flowVelocity) * mobility * 180 * depth * wetFactor * dt;
-        const liftAcceleration = Math.min(effectiveGravity * 0.18, mobility * 90) * depth * wetFactor;
-        body.vy -= liftAcceleration * dt;
+        const acceleration = Math.max(-3, Math.min(3, dragAcceleration * mobility));
+        body.vx += acceleration * 100 * wetFactor * dt;
       }
       body.vx *= 0.999;
       body.vy *= 0.999;
@@ -517,19 +659,14 @@ function initSandSimulation(kind) {
   function rippleTransport(phase) {
     const topGrains = bodies.filter(body => body.layer <= 1);
     if (!topGrains.length) return {shields: 0, mobility: 0};
-    const frequency = Number(document.querySelector('#freq')?.value || 0.8);
-    const hub = Number(document.querySelector('#hub')?.value || 30);
+    const frequency = activeWaveFrequency();
     let shieldsTotal = 0;
     let mobilityTotal = 0;
     for (const body of topGrains) {
-      const localPhase = localWavePhase(body.x, phase, frequency);
-      const velocity = Math.PI * frequency * hub / 1000 * Math.sin(localPhase);
-      const shearStress = 0.5 * WATER_DENSITY * WAVE_FRICTION_FACTOR * velocity * velocity;
-      const diameter = grainDiameterMm(body) / 1000;
-      const shields = shearStress / ((SAND_DENSITY - WATER_DENSITY) * 9.81 * diameter);
+      const {shields, mobility} = waveShear(body, phase, frequency);
       const wet = isWet(body, phase) ? 1 : 0;
       shieldsTotal += shields;
-      mobilityTotal += Math.max(0, Math.min(1, shields / criticalShields(body) - 1)) * wet;
+      mobilityTotal += mobility * wet;
     }
     return {
       shields: shieldsTotal / topGrains.length,
@@ -538,7 +675,7 @@ function initSandSimulation(kind) {
   }
 
   function growRippleBed(dt) {
-    const frequency = Number(document.querySelector('#freq')?.value || 0.8);
+    const frequency = activeWaveFrequency();
     const surfaceRadius = grainRadius();
     const mobility = rippleTransport(elapsed * frequency * Math.PI * 2).mobility;
     const growthRate = surfaceRadius * 0.7 * frequency * mobility;
@@ -558,17 +695,25 @@ function initSandSimulation(kind) {
   function drawBodies() {
     for (const body of bodies) {
       const y = kind === 'ripple' ? rippleY(body) : body.y;
-      context.beginPath();
-      context.arc(body.x, y, body.radius, 0, Math.PI * 2);
-      context.fillStyle = body.color;
-      context.fill();
-      context.strokeStyle = '#755e4380';
-      context.lineWidth = 0.8;
-      context.stroke();
-      context.beginPath();
-      context.arc(body.x - body.radius * 0.28, y - body.radius * 0.3, Math.max(0.7, body.radius * 0.2), 0, Math.PI * 2);
-      context.fillStyle = '#fff8e4a0';
-      context.fill();
+      const positions = [body.x];
+      if (isOpenSea()) {
+        const {left, right, width} = rippleBounds();
+        if (body.x - left < body.radius) positions.push(body.x + width);
+        if (right - body.x < body.radius) positions.push(body.x - width);
+      }
+      for (const x of positions) {
+        context.beginPath();
+        context.arc(x, y, body.radius, 0, Math.PI * 2);
+        context.fillStyle = body.color;
+        context.fill();
+        context.strokeStyle = '#755e4380';
+        context.lineWidth = 0.8;
+        context.stroke();
+        context.beginPath();
+        context.arc(x - body.radius * 0.28, y - body.radius * 0.3, Math.max(0.7, body.radius * 0.2), 0, Math.PI * 2);
+        context.fillStyle = '#fff8e4a0';
+        context.fill();
+      }
     }
   }
 
@@ -632,11 +777,26 @@ function initSandSimulation(kind) {
 
   function drawRipple() {
     background();
-    const frequency = Number(document.querySelector('#freq')?.value || 0.8);
+    const frequency = activeWaveFrequency();
     const phase = elapsed * frequency * Math.PI * 2;
     const waterLevel = waterLevelAt(phase);
     let shoreX = BEACH_LEFT;
-    if (isBeach()) {
+    if (isOpenSea()) {
+      const waveNumber = seaWaveNumber(frequency, Number(seaDepth.value));
+      const amplitude = Math.min(20, Number(seaWaveHeight.value) * 16);
+      context.fillStyle = '#b9dce2';
+      context.beginPath();
+      for (let x = BEACH_LEFT; x <= BEACH_RIGHT; x += 4) {
+        const localPhase = phase - waveNumber * ((x - BEACH_LEFT) / 100);
+        const y = 100 - amplitude * Math.cos(localPhase);
+        if (x === BEACH_LEFT) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      }
+      context.lineTo(BEACH_RIGHT, floorY);
+      context.lineTo(BEACH_LEFT, floorY);
+      context.closePath();
+      context.fill();
+    } else if (isBeach()) {
       shoreX = BEACH_LEFT + (waterLevel - BEACH_SHORE_Y)
         * (BEACH_RIGHT - BEACH_LEFT) / BEACH_RISE;
       shoreX = Math.max(BEACH_LEFT, Math.min(BEACH_RIGHT, shoreX));
@@ -658,7 +818,7 @@ function initSandSimulation(kind) {
     context.strokeStyle = '#6d9298';
     context.lineWidth = 5;
     context.beginPath();
-    if (isBeach()) {
+    if (isBeach() || isOpenSea()) {
       context.moveTo(BEACH_LEFT, floorHeightAt(BEACH_LEFT));
       context.lineTo(BEACH_RIGHT, floorHeightAt(BEACH_RIGHT));
     } else {
@@ -674,11 +834,15 @@ function initSandSimulation(kind) {
     for (let line = 0; line < 4; line++) {
       context.beginPath();
       let started = false;
+      const waveNumber = isOpenSea() ? seaWaveNumber(frequency, Number(seaDepth.value)) : 0;
+      const amplitude = isOpenSea() ? Math.min(20, Number(seaWaveHeight.value) * 16) : 5;
       for (let x = 60; x <= 660; x += 5) {
         if (isBeach() && x < shoreX) continue;
-        const wavePhase = localWavePhase(x, phase, frequency);
-        const y = (isBeach() ? waterLevel - 22 : 103) + line * 27
-          + Math.sin(wavePhase) * (playing ? 5 : 0);
+        const wavePhase = isOpenSea()
+          ? phase - waveNumber * ((x - BEACH_LEFT) / 100)
+          : localWavePhase(x, phase, frequency);
+        const y = (isOpenSea() ? 100 - amplitude : isBeach() ? waterLevel - 22 : 103)
+          + line * 27 + Math.sin(wavePhase) * (playing ? amplitude * 0.35 : 0);
         if (!started) {
           context.moveTo(x, y);
           started = true;
@@ -703,7 +867,9 @@ function initSandSimulation(kind) {
     context.font = '14px system-ui, sans-serif';
     const hub = Number(document.querySelector('#hub')?.value || 30);
     context.fillText(
-      `${isBeach() ? 'Flacher Strand' : 'Wasserbecken'} · Bewegung ${hub} mm · ${frequency.toFixed(1)} Hz`,
+      isOpenSea()
+        ? `Offenes Meer · H ${Number(seaWaveHeight.value).toFixed(1)} m · Tiefe ${seaDepth.value} m · T ${(1 / frequency).toFixed(1)} s`
+        : `${isBeach() ? 'Flacher Strand' : 'Wasserbecken'} · Bewegung ${hub} mm · ${frequency.toFixed(1)} Hz`,
       52, 28
     );
     context.save();
@@ -741,14 +907,18 @@ function initSandSimulation(kind) {
       const end = Math.min(count, index + 2);
       return bins.slice(start, end).reduce((sum, y) => sum + y, 0) / (end - start);
     });
+    const frequency = activeWaveFrequency();
+    const orbitalExcursionPixels = isOpenSea()
+      ? seaOrbitalVelocityAmplitude(frequency) / (2 * Math.PI * frequency) * 100
+      : Number(document.querySelector('#hub')?.value || 30) / 2000 * 100;
     const wavelength = Math.max(
       72,
-      Number(document.querySelector('#hub')?.value || 30) * 3.1,
+      orbitalExcursionPixels * 60,
       grainDiameterMm({grainType: grainSizeSelect.value}) * 30
     );
     const values = smooth.map((height, index) => {
       const x = 82 + index * 12;
-      const phase = elapsed * Number(document.querySelector('#freq')?.value || 0.8) * Math.PI * 2;
+      const phase = elapsed * activeWaveFrequency() * Math.PI * 2;
       const waterDepth = waterLevelAt(phase) - height;
       const wetFactor = isBeach() ? Math.max(0, Math.min(1, -waterDepth / 16)) : 1;
       const bedform = rippleAmplitude * wetFactor
@@ -758,8 +928,7 @@ function initSandSimulation(kind) {
     const relief = isBeach()
       ? Math.max(...values.map((value, index) => {
         const x = 82 + index * 12;
-        const depth = waterLevelAt(elapsed * Number(document.querySelector('#freq')?.value || 0.8)
-          * Math.PI * 2) - smooth[index];
+        const depth = waterLevelAt(elapsed * activeWaveFrequency() * Math.PI * 2) - smooth[index];
         return Math.max(0, Math.min(1, -depth / 16)) * rippleAmplitude * 2;
       }))
       : rippleAmplitude * 2;
@@ -861,16 +1030,21 @@ function initSandSimulation(kind) {
         ? `Der Schieber bewegt sich · ${elapsed.toFixed(1)} simulierte Sekunden · ${speedSelect.value}×.`
         : `Schieber steht bei etwa ${Math.round((pistonX - 105) / 4)} mm. Die farbigen Lagen zeigen die Kornbewegung.`;
     } else if (kind === 'ripple') {
-      const frequency = Number(document.querySelector('#freq')?.value || 0.8);
+      const frequency = activeWaveFrequency();
       const relief = rippleSurface().relief;
       const transport = rippleTransport(elapsed * frequency * Math.PI * 2);
-      status.textContent = playing
-        ? relief > 8
+      if (playing) {
+        const activity = relief > 8
           ? `Rippelbildung im Kornbett sichtbar · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`
           : transport.mobility === 0
             ? `Strömung unter der geschätzten Transportgrenze · Shields ${transport.shields.toFixed(3)} · ${speedSelect.value}×.`
-            : `Korntransport setzt ein · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`
-        : `${isBeach() ? 'Strand' : 'Becken'} steht still · ${Math.floor(elapsed * frequency)} simulierte Zyklen.`;
+            : `Korntransport setzt ein · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`;
+        status.textContent = `${isOpenSea() ? 'Offenes Meer · ' : ''}${activity}`;
+      } else {
+        status.textContent = isOpenSea()
+          ? `Offenes Meer · Wellenlänge etwa ${(2 * Math.PI / seaWaveNumber(frequency, Number(seaDepth.value))).toFixed(1)} m · ${Math.floor(elapsed * frequency)} simulierte Zyklen.`
+          : `${isBeach() ? 'Strand' : 'Becken'} steht still · ${Math.floor(elapsed * frequency)} simulierte Zyklen.`;
+      }
     } else {
       const measurements = slopeMeasurements();
       status.textContent = playing
@@ -943,14 +1117,25 @@ function initSandSimulation(kind) {
     if (kind === 'fold') canvas.dataset.foldRelief = foldRelief().toFixed(1);
     else if (kind === 'ripple') {
       canvas.dataset.rippleRelief = rippleSurface().relief.toFixed(1);
-      canvas.dataset.rippleCycles = String(Math.floor(elapsed * Number(document.querySelector('#freq')?.value || 0.8)));
+      canvas.dataset.rippleCycles = String(Math.floor(elapsed * activeWaveFrequency()));
       canvas.dataset.rippleEnvironment = environmentSelect.value;
+      canvas.dataset.rippleBoundary = isOpenSea() ? 'periodic' : 'closed';
+      canvas.dataset.rippleWrapCount = String(periodicWrapCount);
+      canvas.dataset.rippleWaveLength = isOpenSea()
+        ? (2 * Math.PI / seaWaveNumber(
+          activeWaveFrequency(), Number(seaDepth.value)
+        )).toFixed(3)
+        : '';
+      canvas.dataset.rippleOrbitalSpeed = isOpenSea()
+        ? seaOrbitalVelocityAmplitude(activeWaveFrequency()).toFixed(4)
+        : '';
       canvas.dataset.rippleShields = rippleTransport(
-        elapsed * Number(document.querySelector('#freq')?.value || 0.8) * Math.PI * 2
+        elapsed * activeWaveFrequency() * Math.PI * 2
       ).shields.toFixed(4);
       canvas.dataset.rippleBounds = bodies.every(body =>
-        body.x - body.radius >= 56 &&
-        body.x + body.radius <= 664 &&
+        (isOpenSea()
+          ? body.x >= 56 && body.x < 664
+          : body.x - body.radius >= 56 && body.x + body.radius <= 664) &&
         body.y - body.radius >= 48 &&
         floorClearance(body) >= -0.05
       ) ? 'inside' : 'outside';
@@ -964,12 +1149,18 @@ function initSandSimulation(kind) {
   }
 
   if (kind !== 'slope') seedBed();
+  if (seaControls) seaControls.style.display = isOpenSea() ? 'flex' : 'none';
+  syncWaveControls();
   environmentSelect?.addEventListener('change', () => {
     if (beatButton?.textContent === 'Taktgeber stoppen') beatButton.click();
+    seaControls.hidden = !isOpenSea();
+    seaControls.style.display = isOpenSea() ? 'flex' : 'none';
     playing = false;
     elapsed = 0;
     accumulator = 0;
     rippleAmplitude = 0;
+    periodicWrapCount = 0;
+    syncWaveControls();
     seedBed();
   });
   if (amountInput) {
@@ -1044,7 +1235,10 @@ function initSandSimulation(kind) {
   document.addEventListener('keydown', onFullscreenKeydown);
   play.addEventListener('click', () => {
     if (kind === 'ripple') {
-      if (beatButton) beatButton.click();
+      if (isOpenSea()) {
+        playing = !playing;
+        accumulator = 0;
+      } else if (beatButton) beatButton.click();
       else playing = !playing;
     } else if (kind === 'fold') {
       playing = !playing;
@@ -1065,6 +1259,7 @@ function initSandSimulation(kind) {
     elapsed = 0;
     accumulator = 0;
     rippleAmplitude = 0;
+    periodicWrapCount = 0;
     spawnTimer = 0;
     spawned = 0;
     settledAt = null;

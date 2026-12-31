@@ -121,11 +121,42 @@ def run():
                         assert int(simulation.get_attribute('data-grain-count-medium')) == 0
                         grain_size.select_option('fine')
                         expect(simulation).to_have_attribute('data-current-grain', 'fine')
+                        environment.select_option('sea')
+                        expect(simulation).to_have_attribute('data-ripple-boundary', 'periodic')
+                        expect(page.locator('[data-sea-controls]')).to_be_visible()
+                        initial_orbital_speed = float(simulation.get_attribute('data-ripple-orbital-speed'))
+                        initial_wavelength = float(simulation.get_attribute('data-ripple-wave-length'))
+                        page.locator('[data-sea-period]').select_option('10')
+                        page.wait_for_function(
+                            "(initial) => Math.abs(Number(document.querySelector('.sand-canvas').dataset.rippleWaveLength) - initial) > 1",
+                            arg=initial_wavelength
+                        )
+                        page.locator('[data-sea-period]').select_option('6')
+                        page.locator('[data-sea-wave-height]').select_option('1')
+                        page.wait_for_function(
+                            "(initial) => Math.abs(Number(document.querySelector('.sand-canvas').dataset.rippleOrbitalSpeed) - initial) > 0.01",
+                            arg=initial_orbital_speed
+                        )
+                        assert float(simulation.get_attribute('data-ripple-wave-length')) > 0
+                        page.locator('[data-sea-wave-height]').select_option('0.6')
+                        expect(page.locator('#beat')).to_be_hidden()
+                        sea_view = simulation.screenshot()
                         page.locator('[data-sim-speed]').select_option('4')
-                        page.locator('#beat').click()
+                        page.locator('[data-sand-play]').click()
+                        expect(page.locator('.sand-sim-status')).to_contain_text('Offenes Meer')
+                        page.wait_for_timeout(800)
+                        assert simulation.screenshot() != sea_view, (
+                            'Open-sea wave motion did not animate'
+                        )
+                        expect(simulation).to_have_attribute('data-ripple-boundary', 'periodic')
+                        expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
                         expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'true')
-                        page.locator('#beat').click()
+                        page.locator('[data-sand-play]').click()
                         expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'false')
+                        environment.select_option('tank')
+                        expect(page.locator('#beat')).to_be_visible()
+                        expect(page.locator('[data-sea-controls]')).to_be_hidden()
+                        page.locator('[data-sim-speed]').select_option('4')
                         initial_relief = float(simulation.get_attribute('data-ripple-relief'))
                     else:
                         page.locator('[data-sand-material]').select_option('angular')
