@@ -60,8 +60,13 @@ def run():
                         page.locator('#shorten').evaluate("(e) => { e.value = '60'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                     elif route == 'ripple':
                         grain_size = page.locator('[data-grain-size]')
+                        material = page.locator('[data-sand-material]')
                         environment = page.locator('[data-sand-environment]')
                         expect(simulation).to_have_attribute('data-current-grain', 'fine')
+                        expect(material.locator('option')).to_have_count(5)
+                        material.select_option('shell')
+                        expect(page.locator('[data-sand-material-fact]')).to_contain_text('Muschel- und Kalksand')
+                        material.select_option('quartz')
                         expect(environment).to_have_value('tank')
                         expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
                         assert float(simulation.get_attribute('data-seed-void-ratio')) < 0.05, (
@@ -156,10 +161,33 @@ def run():
                         environment.select_option('tank')
                         expect(page.locator('#beat')).to_be_visible()
                         expect(page.locator('[data-sea-controls]')).to_be_hidden()
+                        page.locator('[data-sim-speed]').select_option('1')
+                        page.locator('#hub').evaluate(
+                            "(e) => { e.value = '20'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+                        )
+                        page.locator('#freq').evaluate(
+                            "(e) => { e.value = '0.5'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+                        )
+                        page.locator('[data-sand-play]').click()
+                        page.wait_for_timeout(800)
+                        assert float(simulation.get_attribute('data-ripple-shields')) < 0.02, (
+                            'Low wave forcing should remain below the fine-sand transport threshold'
+                        )
+                        assert float(simulation.get_attribute('data-ripple-mobility')) == 0, (
+                            'Sub-threshold waves should produce zero modeled fluid mobility'
+                        )
+                        page.locator('#beat').click()
+                        page.locator('[data-sand-reset]').click()
                         page.locator('[data-sim-speed]').select_option('4')
-                        initial_relief = float(simulation.get_attribute('data-ripple-relief'))
+                        page.locator('#hub').evaluate(
+                            "(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+                        )
+                        page.locator('#freq').evaluate(
+                            "(e) => { e.value = '1.1'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+                        )
                     else:
                         page.locator('[data-sand-material]').select_option('angular')
+                        expect(page.locator('[data-sand-material-fact]')).to_contain_text('Kantkies')
                     before = simulation.screenshot()
                     page.locator('[data-sand-play]').click()
                     expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'true')
@@ -184,6 +212,9 @@ def run():
                         assert simulation.screenshot() != before, 'Fold slider did not change simulated layers'
                         fine_count = int(simulation.get_attribute('data-grain-count-fine'))
                         before = simulation.screenshot()
+                        initial_quartz_count = int(simulation.get_attribute('data-material-count-quartz'))
+                        page.locator('[data-sand-material]').select_option('volcanic')
+                        expect(page.locator('[data-sand-material-fact]')).to_contain_text('Vulkansand')
                         page.locator('[data-grain-size]').select_option('coarse')
                         expect(simulation).to_have_attribute('data-current-grain', 'coarse')
                         assert int(simulation.get_attribute('data-grain-count-fine')) == fine_count, (
@@ -194,17 +225,23 @@ def run():
                             "Number(document.querySelector('.sand-canvas').dataset.grainCountCoarse) > 0"
                         )
                         assert int(simulation.get_attribute('data-grain-count')) > fine_count
+                        assert int(simulation.get_attribute('data-material-count-quartz')) == initial_quartz_count
+                        assert int(simulation.get_attribute('data-material-count-volcanic')) > 0
                         assert simulation.screenshot() != before, 'Adding a coarse layer did not change the visible sand bed'
                     elif route == 'ripple':
                         page.wait_for_timeout(3500)
-                        relief = float(simulation.get_attribute('data-ripple-relief'))
+                        relief = float(simulation.get_attribute('data-ripple-grain-relief'))
                         cycles = simulation.get_attribute('data-ripple-cycles')
+                        grain_travel = float(simulation.get_attribute('data-ripple-grain-travel'))
                         assert simulation.get_attribute('data-simulation-speed') == '4'
-                        assert int(cycles) >= 8 and relief > 8, (
-                            f'Ripple bed did not grow visible relief: {initial_relief:.1f}px to {relief:.1f}px after {cycles} cycles'
+                        assert int(cycles) >= 8 and grain_travel > 1, (
+                            f'Wave forcing did not move exposed grains: max travel {grain_travel:.1f}px after {cycles} cycles'
                         )
-                        assert simulation.screenshot() != before, 'Ripple pattern is not visible after a full run'
-                        expect(page.locator('.sand-sim-status')).to_contain_text('Rippelbildung im Kornbett sichtbar')
+                        assert simulation.screenshot() != before, 'Wave forcing did not change the particle view'
+                        assert not page.locator('.sand-sim-status').inner_text().startswith(
+                            'Rippelbildung im Kornbett sichtbar'
+                        ), 'The status must not claim a synthetic ripple bedform'
+                        assert relief >= 0, 'Particle-derived bed relief must remain non-negative'
                         expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
                         assert page.evaluate("""async () => {
                             const canvas = document.querySelector('.sand-canvas');
