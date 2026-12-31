@@ -56,9 +56,10 @@ function initSandSimulation(kind) {
       </label>
       <label>Simulationsgeschwindigkeit
         <select data-sim-speed>
-          <option value="1">1×</option>
+          <option value="1" ${kind !== 'ripple' ? 'selected' : ''}>1×</option>
           <option value="2">2×</option>
           <option value="4">4×</option>
+          ${kind === 'ripple' ? '<option value="8" selected>8×</option>' : ''}
         </select>
       </label>
       ${kind === 'slope' ? '' : `<button type="button" class="ghost" data-add-sand>${kind === 'fold' ? 'Neue Sandschicht oben aufschütten' : 'Sandbett oben ergänzen'}</button>`}
@@ -73,7 +74,7 @@ function initSandSimulation(kind) {
       <div><span class="sand-sim-kicker">GeoLab · Sand-Labor</span><h3>Sand in Bewegung!</h3>
       <p>Mische, probiere aus und entdecke, was die Körner erzählen.</p></div>
     </div>
-    <canvas class="sand-canvas" width="720" height="340" role="img"
+    <canvas class="sand-canvas" width="720" height="${kind === 'ripple' ? 420 : 340}" role="img"
       aria-label="Zweidimensionale Sandsimulation für ${kind === 'fold' ? 'die Gebirgsfaltung' : kind === 'ripple' ? 'die Sandrippel' : 'den Schüttkegel'}"></canvas>
     ${simulationControls}
     <aside class="sand-learning" aria-live="polite" aria-atomic="true">
@@ -104,9 +105,10 @@ function initSandSimulation(kind) {
   const bodies = [];
   const BEACH_LEFT = 56;
   const BEACH_RIGHT = 664;
-  const BEACH_SHORE_Y = 206;
+  const BEACH_SHORE_Y = kind === 'ripple' ? 286 : 206;
   const BEACH_RISE = 90;
-  const BEACH_MEAN_WATER_Y = 232;
+  const BEACH_MEAN_WATER_Y = kind === 'ripple' ? 312 : 232;
+  const canvasHeight = kind === 'ripple' ? 420 : 340;
   const WATER_DENSITY = 1000;
   const KINEMATIC_VISCOSITY = 1e-6;
   const WAVE_FRICTION_FACTOR = 0.04;
@@ -124,7 +126,7 @@ function initSandSimulation(kind) {
   let elapsed = 0;
   let accumulator = 0;
   const fixedStep = 1 / 60;
-  const maxStepsPerFrame = 8;
+  const maxStepsPerFrame = kind === 'ripple' ? 16 : 8;
   let pistonX = 105;
   let playing = false;
   let pixelWidth = 0;
@@ -136,7 +138,7 @@ function initSandSimulation(kind) {
   let periodicWrapCount = 0;
   let fallbackBodyOverflow = '';
   let focusBeforeFullscreen = null;
-  const floorY = kind === 'ripple' ? 296 : 292;
+  const floorY = kind === 'ripple' ? 376 : 292;
   const environmentSelect = panel.querySelector('[data-sand-environment]');
   const seaControls = panel.querySelector('[data-sea-controls]');
   const seaWaveHeight = panel.querySelector('[data-sea-wave-height]');
@@ -383,7 +385,7 @@ function initSandSimulation(kind) {
     } else if (kind === 'ripple') {
       const spacing = radius * Math.sqrt(3);
       const columns = Math.min(116, Math.floor(536 / (radius * 2)));
-      const rows = Math.min(10, Math.floor(58 / spacing));
+      const rows = Math.min(12, Math.floor(72 / spacing));
       const columnSpacing = 536 / columns;
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < columns; col++) {
@@ -480,7 +482,7 @@ function initSandSimulation(kind) {
     if (width === pixelWidth && height === pixelHeight) return;
     pixelWidth = canvas.width = width;
     pixelHeight = canvas.height = height;
-    context.setTransform(width / 720, 0, 0, height / 340, 0, 0);
+    context.setTransform(width / 720, 0, 0, height / canvasHeight, 0, 0);
   }
 
   function resolveWalls(dt) {
@@ -722,7 +724,7 @@ function initSandSimulation(kind) {
 
   function background() {
     context.fillStyle = '#e8eee7';
-    context.fillRect(0, 0, 720, 340);
+    context.fillRect(0, 0, 720, canvasHeight);
   }
 
   function drawBodies() {
@@ -846,7 +848,7 @@ function initSandSimulation(kind) {
       context.fill();
     } else {
       context.fillStyle = '#b9dce2';
-      context.fillRect(52, 68, 616, 228);
+      context.fillRect(52, 68, 616, floorY - 68);
     }
     context.strokeStyle = '#6d9298';
     context.lineWidth = 5;
@@ -856,8 +858,8 @@ function initSandSimulation(kind) {
       context.lineTo(BEACH_RIGHT, floorHeightAt(BEACH_RIGHT));
     } else {
       context.moveTo(54, 48);
-      context.lineTo(54, 296);
-      context.lineTo(666, 296);
+      context.lineTo(54, floorY);
+      context.lineTo(666, floorY);
       context.lineTo(666, 48);
     }
     context.stroke();

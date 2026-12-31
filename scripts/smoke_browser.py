@@ -62,6 +62,11 @@ def run():
                         grain_size = page.locator('[data-grain-size]')
                         material = page.locator('[data-sand-material]')
                         environment = page.locator('[data-sand-environment]')
+                        assert simulation.evaluate(
+                            "(canvas) => canvas.getBoundingClientRect().height / canvas.getBoundingClientRect().width > 0.55"
+                        ), 'Ripple canvas should be taller to show more of the vessel'
+                        expect(page.locator('[data-sim-speed]')).to_have_value('8')
+                        expect(page.locator('#freq')).to_have_attribute('min', '0.2')
                         expect(simulation).to_have_attribute('data-current-grain', 'fine')
                         expect(material.locator('option')).to_have_count(5)
                         material.select_option('shell')

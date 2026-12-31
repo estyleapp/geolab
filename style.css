@@ -37,3 +37,4 @@
 .sand-simulation:fullscreen,.sand-simulation.is-expanded{border:0;border-radius:0;background:radial-gradient(ellipse at 95% 0%,#ffe6a5 0,transparent 36%),linear-gradient(145deg,#fffaf0,#f4e3c2)}
 @media(max-width:520px){.sand-simulation{border-radius:17px}.sand-simulation .sand-sim-heading{align-items:flex-start;gap:10px}.sand-simulation .sand-sim-icon{flex-basis:48px;width:48px;height:48px;border-radius:15px;font-size:1.55rem}.sand-simulation .sand-sim-options{align-items:stretch}.sand-simulation .sand-sim-options label,.sand-simulation .sand-sim-options [data-sea-controls] label{min-width:100%}.sand-simulation .sand-sim-options button,.sand-simulation .sand-sim-controls button{width:100%}}
 @media(prefers-reduced-motion:reduce){.sand-simulation .sand-sim-controls button{transition:none}}
+.sand-simulation-ripple .sand-canvas{aspect-ratio:720/420}
