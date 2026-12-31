@@ -352,7 +352,7 @@ function initSandSimulation(kind) {
     const wavelength = Math.max(120, grainRadius() * 45);
     const attenuation = Math.exp(-body.layer / 2.3);
     const projectedY = body.y - rippleAmplitude * Math.sin((body.x - 85) * Math.PI * 2 / wavelength) * attenuation;
-    return Math.max(48 + body.radius, Math.min(floorY - body.radius, projectedY));
+    return Math.max(50 + body.radius, Math.min(floorY - 2 - body.radius, projectedY));
   }
 
   function background() {
@@ -476,6 +476,10 @@ function initSandSimulation(kind) {
     context.font = '14px system-ui, sans-serif';
     const hub = Number(document.querySelector('#hub')?.value || 30);
     context.fillText(`Wasserbewegung · Hub ${hub} mm · ${frequency.toFixed(1)} Hz`, 52, 28);
+    context.save();
+    context.beginPath();
+    context.rect(57, 50, 606, floorY - 52);
+    context.clip();
     drawBodies();
     const surface = rippleSurface();
     if (surface.length) {
@@ -485,6 +489,7 @@ function initSandSimulation(kind) {
       surface.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
       context.stroke();
     }
+    context.restore();
   }
 
   function rippleSurface() {
@@ -629,8 +634,10 @@ function initSandSimulation(kind) {
       canvas.dataset.rippleBounds = bodies.every(body =>
         body.x - body.radius >= 56 &&
         body.x + body.radius <= 664 &&
-        rippleY(body) - body.radius >= 48 &&
-        rippleY(body) + body.radius <= floorY
+        body.y - body.radius >= 48 &&
+        body.y + body.radius <= floorY &&
+        rippleY(body) - body.radius >= 50 &&
+        rippleY(body) + body.radius <= floorY - 2
       ) ? 'inside' : 'outside';
     }
     updateStatus();

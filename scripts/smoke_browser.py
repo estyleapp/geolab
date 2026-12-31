@@ -122,6 +122,14 @@ def run():
                         assert simulation.screenshot() != before, 'Ripple pattern is not visible after a full run'
                         expect(page.locator('.sand-sim-status')).to_contain_text('Rippelbildung im Kornbett sichtbar')
                         expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
+                        assert page.evaluate("""async () => {
+                            const canvas = document.querySelector('.sand-canvas');
+                            for (let index = 0; index < 40; index++) {
+                                await new Promise(resolve => setTimeout(resolve, 50));
+                                if (canvas.dataset.rippleBounds !== 'inside') return false;
+                            }
+                            return true;
+                        }"""), 'A ripple grain crossed the tank boundary during animation'
                         before = simulation.screenshot()
                         page.locator('#hub').evaluate("(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                         assert simulation.screenshot() != before, 'Ripple hub slider did not change simulated waves'
