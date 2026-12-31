@@ -65,6 +65,16 @@ def run():
                         assert float(simulation.get_attribute('data-seed-void-ratio')) < 0.05, (
                             'Ripple sand was not seeded as a closely packed bed'
                         )
+                        fill_color = page.evaluate("""() => {
+                            const canvas = document.querySelector('.sand-canvas');
+                            const context = canvas.getContext('2d');
+                            const x = Math.round(canvas.width / 2);
+                            const y = Math.round(291 * canvas.height / 340);
+                            return Array.from(context.getImageData(x, y, 1, 1).data);
+                        }""")
+                        assert fill_color[:3] == [210, 173, 115], (
+                            'The simulated sand mass should fill the space beneath the grains'
+                        )
                         fine_count = int(simulation.get_attribute('data-grain-count'))
                         grain_size.select_option('medium')
                         expect(simulation).to_have_attribute('data-current-grain', 'medium')

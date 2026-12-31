@@ -47,7 +47,7 @@ function initSandSimulation(kind) {
     <p class="sand-sim-status" role="status" aria-live="polite"></p>
     <p class="sand-fullscreen-status" data-fullscreen-status role="status" hidden></p>
     <p class="notice">Korngröße und Geschwindigkeit lassen sich auch während der Simulation ändern. Neue Sandschichten übernehmen die ausgewählte Korngröße; vorhandene Körner behalten ihre Größe.</p>
-    <p class="notice">${kind === 'ripple' ? 'Die Rippelbildung nutzt ein vereinfachtes Modell für Korntransport und Bettformwachstum. Die Körnerbewegung ist keine hydrodynamische Berechnung.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
+    <p class="notice">${kind === 'ripple' ? 'Die Rippelbildung nutzt ein vereinfachtes Modell für Korntransport und Bettformwachstum. Die Körnerbewegung ist keine hydrodynamische Berechnung.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die farbige Füllung zwischen den Kreisen zeigt den zusammenhängenden Sandkörper; Porenräume werden nicht berechnet. Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
   target.append(panel);
 
   const canvas = panel.querySelector('canvas');
@@ -442,6 +442,7 @@ function initSandSimulation(kind) {
     context.fillStyle = '#526961';
     context.font = '14px system-ui, sans-serif';
     context.fillText(`Schieber · ${Math.round((pistonX - 105) / 4)} mm`, 52, 28);
+    fillGranularSurface(grainBedSurface(112, 656, 32, body => body.y), '#d5b887');
     drawBodies();
     const bands = foldBands();
     context.lineWidth = 1.5;
@@ -527,8 +528,9 @@ function initSandSimulation(kind) {
     context.beginPath();
     context.rect(57, 50, 606, floorY - 52);
     context.clip();
-    drawBodies();
     const surface = rippleSurface();
+    fillGranularSurface(surface, '#d2ad73');
+    drawBodies();
     if (surface.length) {
       context.strokeStyle = '#8e7049';
       context.lineWidth = 1.5;
@@ -556,6 +558,52 @@ function initSandSimulation(kind) {
     });
     const relief = Math.max(...smooth) - Math.min(...smooth);
     return Object.assign(smooth.map((y, index) => [82 + index * 12, y]), {relief, values: smooth});
+  }
+
+  function grainBedSurface(left, right, count, grainTop) {
+    const cellWidth = (right - left) / count;
+    const heights = Array(count).fill(floorY);
+    const occupied = Array(count).fill(false);
+    for (const body of bodies) {
+      const index = Math.floor((body.x - left) / cellWidth);
+      if (index < 0 || index >= count) continue;
+      heights[index] = Math.min(heights[index], grainTop(body) - body.radius);
+      occupied[index] = true;
+    }
+    const first = occupied.indexOf(true);
+    const last = occupied.lastIndexOf(true);
+    if (first < 0 || last <= first) return [];
+    for (let index = first; index <= last; index++) {
+      if (occupied[index]) continue;
+      let before = index - 1;
+      let after = index + 1;
+      while (before >= first && !occupied[before]) before--;
+      while (after <= last && !occupied[after]) after++;
+      const progress = (index - before) / (after - before);
+      heights[index] = heights[before] + (heights[after] - heights[before]) * progress;
+    }
+    const smoothed = heights.map((height, index) => {
+      if (index <= first || index >= last) return height;
+      return (heights[index - 1] + 2 * height + heights[index + 1]) / 4;
+    });
+    return smoothed.slice(first, last + 1).map((height, offset) => [
+      left + (first + offset + 0.5) * cellWidth,
+      height
+    ]);
+  }
+
+  function fillGranularSurface(surface, color) {
+    if (surface.length < 2) return;
+    context.beginPath();
+    context.moveTo(surface[0][0], surface[0][1]);
+    for (let index = 1; index < surface.length; index++) {
+      context.lineTo(surface[index][0], surface[index][1]);
+    }
+    context.lineTo(surface[surface.length - 1][0], floorY);
+    context.lineTo(surface[0][0], floorY);
+    context.closePath();
+    context.fillStyle = color;
+    context.fill();
   }
 
   function slopeMeasurements() {
@@ -589,6 +637,7 @@ function initSandSimulation(kind) {
     context.lineTo(386, 80);
     context.lineTo(386, 54);
     context.stroke();
+    fillGranularSurface(grainBedSurface(80, 640, 48, body => body.y), '#d2ad73');
     drawBodies();
     context.fillStyle = '#526961';
     context.font = '14px system-ui, sans-serif';

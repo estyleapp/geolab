@@ -71,4 +71,6 @@ Die Sandsimulation kann über „Vollbild öffnen“ in einer bildschirmfüllend
 
 Die Körnerphysik wird in festen Zeitschritten mit begrenzter Nachberechnung ausgeführt, damit Animation und Berechnung bei unterschiedlichen Bildraten stabiler bleiben. Die Kontakte sind gedämpft, und die Reibung eines Korns bleibt auch erhalten, wenn später weiteres Material hinzugefügt wird. Das bleibt ein vereinfachtes zweidimensionales Modell, keine validierte DEM- oder Strömungssimulation.
 
+Eine farbige Grundfläche verbindet die dargestellten Körner optisch zu einer durchgängigen Sandschicht. Das ist eine transparente Darstellungshilfe; Porenräume oder Wasserströmung zwischen den Körnern werden dadurch nicht simuliert.
+
 Physische Drucke, QR-Scan, iOS-/Android-Installation, tatsächlichen Offline-Betrieb und Standablauf vor dem Wettbewerb prüfen. Die Modelle sind nicht physisch erprobt.
