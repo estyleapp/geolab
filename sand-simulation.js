@@ -81,6 +81,7 @@ function initSandSimulation(kind) {
       <p>Ein eigenes, vereinfachtes Sandbett-Modell zeigt die Oberfläche vergrößert. Es ist nicht die Körneransicht oben.</p>
       <canvas class="ripple-profile" width="720" height="200" role="img"
         aria-label="Schematisches Modell einer Sandoberfläche; die Höhe ist zur besseren Sichtbarkeit vergrößert"></canvas>
+      <p class="ripple-profile-status"></p>
       <p class="ripple-model-note">Kleine Unebenheiten können bei genügend Strömung wachsen. Das Modell ist schematisch und nicht maßstabsgetreu; es sagt keine echten Rippelhöhen vorher.</p>
     </section>` : ''}
     ${simulationControls}
@@ -104,6 +105,7 @@ function initSandSimulation(kind) {
   const context = canvas.getContext('2d');
   const profileCanvas = panel.querySelector('.ripple-profile');
   const profileContext = profileCanvas?.getContext('2d');
+  const profileStatus = panel.querySelector('.ripple-profile-status');
   const play = panel.querySelector('[data-sand-play]');
   const reset = panel.querySelector('[data-sand-reset]');
   const addSand = panel.querySelector('[data-add-sand]');
@@ -1051,6 +1053,9 @@ function initSandSimulation(kind) {
     profileCanvas.dataset.relief = relief.toFixed(3);
     profileCanvas.dataset.peaks = String(peaks);
     profileCanvas.dataset.mass = profileHeights.reduce((sum, height) => sum + height, 0).toFixed(6);
+    profileStatus.textContent = peaks
+      ? `Modelloberfläche: ${peaks} ${peaks === 1 ? 'Kamm' : 'Kämme'} erkennbar.`
+      : 'Modelloberfläche: noch keine deutlichen Kämme.';
   }
 
   function rippleSurface() {

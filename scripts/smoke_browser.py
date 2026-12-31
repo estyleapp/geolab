@@ -79,6 +79,34 @@ def run():
                         assert float(simulation.get_attribute('data-seed-void-ratio')) < 0.05, (
                             'Ripple sand was not seeded as a closely packed bed'
                         )
+                        profile = page.locator('.ripple-profile')
+                        expect(profile).to_be_visible()
+                        initial_profile = profile.screenshot()
+                        page.locator('[data-sand-play]').click()
+                        page.wait_for_function(
+                            """() => {
+                                const profile = document.querySelector('.ripple-profile');
+                                return Number(profile.dataset.peaks) >= 3
+                                    && Number(profile.dataset.relief) >= 10;
+                            }""",
+                            timeout=90000
+                        )
+                        assert profile.screenshot() != initial_profile, (
+                            'The ripple model should visibly develop multiple crests'
+                        )
+                        expect(page.locator('.ripple-profile-status')).to_contain_text('Kämme erkennbar')
+                        assert abs(float(profile.get_attribute('data-mass'))) < 0.0001, (
+                            'The ripple model must conserve sediment'
+                        )
+                        page.locator('[data-sand-play]').click()
+                        expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'false')
+                        paused_profile = profile.get_attribute('data-relief')
+                        page.wait_for_timeout(500)
+                        assert profile.get_attribute('data-relief') == paused_profile, (
+                            'The ripple model must not evolve while paused'
+                        )
+                        page.locator('[data-sand-reset]').click()
+                        expect(profile).to_have_attribute('data-peaks', '0')
                         tank_view = simulation.screenshot()
                         environment.select_option('beach')
                         expect(simulation).to_have_attribute('data-ripple-environment', 'beach')
@@ -162,6 +190,9 @@ def run():
                         )
                         expect(simulation).to_have_attribute('data-ripple-boundary', 'periodic')
                         expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
+                        assert abs(float(profile.get_attribute('data-mass'))) < 0.0001, (
+                            'The periodic ripple model must conserve sediment'
+                        )
                         expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'true')
                         page.locator('[data-sand-play]').click()
                         expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'false')
@@ -175,6 +206,7 @@ def run():
                         page.locator('#freq').evaluate(
                             "(e) => { e.value = '0.5'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
                         )
+                        weak_profile = profile.get_attribute('data-relief')
                         page.locator('[data-sand-play]').click()
                         page.wait_for_timeout(800)
                         assert float(simulation.get_attribute('data-ripple-shields')) < 0.02, (
@@ -182,6 +214,9 @@ def run():
                         )
                         assert float(simulation.get_attribute('data-ripple-mobility')) == 0, (
                             'Sub-threshold waves should produce zero modeled fluid mobility'
+                        )
+                        assert profile.get_attribute('data-relief') == weak_profile, (
+                            'The ripple profile must not grow under sub-threshold forcing'
                         )
                         expect(page.locator('.sand-sim-status')).to_contain_text(
                             'unter der geschätzten Transportgrenze'
