@@ -337,11 +337,24 @@ function initSandSimulation(kind) {
       const normalLength = Math.hypot(slope, 1);
       const normalX = slope / normalLength;
       const normalY = -1 / normalLength;
-      const clearance = floorClearance(body);
+      let clearance = floorClearance(body);
       if (clearance < 0) {
         body.x -= normalX * clearance;
         body.y -= normalY * clearance;
       }
+      if (body.x - body.radius < left) {
+        body.x = left + body.radius;
+        body.vx = Math.max(0, body.vx) * 0.12;
+      } else if (body.x + body.radius > right) {
+        body.x = right - body.radius;
+        body.vx = Math.min(0, body.vx) * 0.12;
+      }
+      clearance = floorClearance(body);
+      if (clearance < 0) {
+        const adjustedSlope = floorSlopeAt(body.x);
+        body.y = floorHeightAt(body.x) - body.radius * Math.hypot(adjustedSlope, 1);
+      }
+      clearance = floorClearance(body);
       if (clearance < 0.75) {
         const normalSpeed = body.vx * normalX + body.vy * normalY;
         if (normalSpeed < 0) {
