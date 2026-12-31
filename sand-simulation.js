@@ -78,7 +78,8 @@ function initSandSimulation(kind) {
       <button type="button" data-ripple-view="model" aria-pressed="true">Rippelmodell</button>
       <button type="button" data-ripple-view="grains" aria-pressed="false">Körneransicht</button>
     </div>
-    <p class="ripple-view-description" data-ripple-view-description>Rippelmodell: schematische Sandoberfläche, zur besseren Sichtbarkeit vergrößert.</p>` : ''}
+    <p class="ripple-view-description" data-ripple-view-description>Rippelmodell: schematische Sandoberfläche, zur besseren Sichtbarkeit vergrößert.</p>
+    <p class="ripple-guidance" data-ripple-guidance role="status" aria-live="polite"></p>` : ''}
     <canvas class="sand-canvas" width="720" height="${kind === 'ripple' ? 420 : 340}" role="img"
       aria-label="Zweidimensionale Sandsimulation für ${kind === 'fold' ? 'die Gebirgsfaltung' : kind === 'ripple' ? 'die Sandrippel' : 'den Schüttkegel'}"></canvas>
     ${kind === 'ripple' ? `<section class="ripple-model" aria-labelledby="ripple-model-title">
@@ -112,6 +113,7 @@ function initSandSimulation(kind) {
   const profileContext = profileCanvas?.getContext('2d');
   const profileStatus = panel.querySelector('.ripple-profile-status');
   const rippleViewDescription = panel.querySelector('[data-ripple-view-description]');
+  const rippleGuidance = panel.querySelector('[data-ripple-guidance]');
   const play = panel.querySelector('[data-sand-play]');
   const reset = panel.querySelector('[data-sand-reset]');
   const addSand = panel.querySelector('[data-add-sand]');
@@ -146,6 +148,7 @@ function initSandSimulation(kind) {
   let frameId = 0;
   let lastTime = 0;
   let elapsed = 0;
+  let waveCycles = 0;
   let accumulator = 0;
   const fixedStep = 1 / 60;
   const maxStepsPerFrame = kind === 'ripple' ? 16 : 8;
@@ -164,6 +167,9 @@ function initSandSimulation(kind) {
   const profileHeights = [];
   let profileWidth = 0;
   let profileHeight = 0;
+  let profileForcingKey = '';
+  let profileForcingChangedAt = 0;
+  let profileLastTransportCycle = null;
   let rippleView = 'model';
   const floorY = kind === 'ripple' ? 376 : 292;
   const environmentSelect = panel.querySelector('[data-sand-environment]');
@@ -215,6 +221,10 @@ function initSandSimulation(kind) {
     return isOpenSea()
       ? 1 / Number(seaPeriod.value)
       : Number(document.querySelector('#freq')?.value || 0.8);
+  }
+
+  function currentWavePhase() {
+    return (waveCycles % 1) * Math.PI * 2;
   }
 
   function syncWaveControls() {
@@ -459,6 +469,22 @@ function initSandSimulation(kind) {
     }
     const mean = profileHeights.reduce((sum, height) => sum + height, 0) / profileCount;
     for (let index = 0; index < profileCount; index++) profileHeights[index] -= mean;
+    profileForcingKey = '';
+    profileForcingChangedAt = waveCycles;
+    profileLastTransportCycle = null;
+  }
+
+  function updateProfileForcing() {
+    const key = [
+      environmentSelect.value, activeWaveFrequency(),
+      document.querySelector('#hub')?.value,
+      seaWaveHeight.value, seaDepth.value
+    ].join('|');
+    if (key !== profileForcingKey) {
+      profileForcingKey = key;
+      profileForcingChangedAt = waveCycles;
+      profileLastTransportCycle = null;
+    }
   }
 
   function stepRippleProfile(dt, phase, frequency) {
@@ -481,6 +507,7 @@ function initSandSimulation(kind) {
       const sample = {...body, x: left + (index + 0.5) * width / profileCount};
       return isWet(sample, phase) ? waveShear(sample, phase, frequency).mobility : 0;
     });
+    if (mobility.some(value => value > 0)) profileLastTransportCycle = waveCycles;
 
     // Conservative illustrative bed evolution: destabilization, smoothing and nonlinear saturation.
     for (let substep = 0; substep < 4; substep++) {
@@ -559,6 +586,7 @@ function initSandSimulation(kind) {
         kind === 'ripple' ? 0 : layer, grainSizeSelect.value);
     }
     addedLayers++;
+    if (kind === 'ripple') profileForcingKey = '';
     if (!playing) accumulator = 0;
     playing = true;
     settledAt = null;
@@ -643,7 +671,7 @@ function initSandSimulation(kind) {
         const tangentX = 1 / normalLength;
         const tangentY = slope / normalLength;
         let tangentSpeed = body.vx * tangentX + body.vy * tangentY;
-        const wavePhase = elapsed * activeWaveFrequency() * Math.PI * 2;
+        const wavePhase = currentWavePhase();
         const effectiveGravity = 980 * (isWet(body, wavePhase)
           ? 1 - WATER_DENSITY / body.density
           : 1);
@@ -771,9 +799,9 @@ function initSandSimulation(kind) {
   function physicsStep(dt) {
     const gravity = kind === 'ripple' ? 900 : 980;
     const flowFrequency = activeWaveFrequency();
-    const phase = elapsed * flowFrequency * Math.PI * 2;
+    const phase = currentWavePhase();
     for (const body of bodies) {
-      const wavePhase = elapsed * flowFrequency * Math.PI * 2;
+      const wavePhase = phase;
       const wet = kind === 'ripple' && isWet(body, wavePhase);
       const effectiveGravity = gravity * (wet ? 1 - WATER_DENSITY / body.density : 1);
       body.vy += effectiveGravity * dt;
@@ -940,7 +968,7 @@ function initSandSimulation(kind) {
   function drawRipple() {
     background();
     const frequency = activeWaveFrequency();
-    const phase = elapsed * frequency * Math.PI * 2;
+    const phase = currentWavePhase();
     const waterLevel = waterLevelAt(phase);
     let shoreX = BEACH_LEFT;
     if (isOpenSea()) {
@@ -1111,6 +1139,23 @@ function initSandSimulation(kind) {
     profileStatus.textContent = peaks
       ? `Modelloberfläche: ${peaks} ${peaks === 1 ? 'Kamm' : 'Kämme'} erkennbar.`
       : 'Modelloberfläche: noch keine deutlichen Kämme.';
+    let guidance;
+    if (!playing) {
+      guidance = waveCycles === 0
+        ? 'Starte die Wellen. Mit feinem Quarzsand, 40 mm Hub und 1,0 Hz kann das Rippelmodell wachsen.'
+        : 'Wellen pausiert. Setze sie fort, um das Rippelmodell weiterzuentwickeln.';
+    } else if (profileLastTransportCycle !== null && waveCycles - profileLastTransportCycle <= 1) {
+      guidance = peaks >= 3
+        ? `Rippelmodell: ${peaks} Kämme sichtbar.`
+        : 'Die Welle bewegt Sand im Rippelmodell. Beobachte mehrere Wellenzyklen.';
+    } else if (waveCycles - profileForcingChangedAt < 1) {
+      guidance = 'Die Welle wird geprüft. Beobachte mindestens einen Wellenzyklus.';
+    } else {
+      guidance = isOpenSea()
+        ? 'Die Welle bewegt hier keinen Sand. Probiere eine höhere Welle oder geringere Wassertiefe.'
+        : 'Die Welle bewegt hier keinen Sand. Erhöhe Hub oder Frequenz und beobachte erneut.';
+    }
+    if (rippleGuidance.textContent !== guidance) rippleGuidance.textContent = guidance;
   }
 
   function rippleSurface() {
@@ -1238,19 +1283,19 @@ function initSandSimulation(kind) {
     } else if (kind === 'ripple') {
       const frequency = activeWaveFrequency();
       const relief = rippleSurface().grainRelief;
-      const transport = rippleTransport(elapsed * frequency * Math.PI * 2);
+      const transport = rippleTransport(currentWavePhase());
       if (playing) {
         const grainTravel = rippleGrainTravel();
         const activity = transport.mobility === 0
-          ? `Momentan unter der geschätzten Transportgrenze · Shields ${transport.shields.toFixed(3)} · ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`
+          ? `Momentan unter der geschätzten Transportgrenze · Shields ${transport.shields.toFixed(3)} · ${Math.floor(waveCycles)} Zyklen · ${speedSelect.value}×.`
           : grainTravel > 1
-          ? `Korntransport · Bewegung bis ${grainTravel.toFixed(1)} px · Bettrelief ${relief.toFixed(1)} px · ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`
-          : `Korntransport setzt ein · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`;
+          ? `Korntransport · Bewegung bis ${grainTravel.toFixed(1)} px · Bettrelief ${relief.toFixed(1)} px · ${Math.floor(waveCycles)} Zyklen · ${speedSelect.value}×.`
+          : `Korntransport setzt ein · etwa ${Math.floor(waveCycles)} Zyklen · ${speedSelect.value}×.`;
         status.textContent = `${isOpenSea() ? 'Offenes Meer · ' : ''}${activity}`;
       } else {
         status.textContent = isOpenSea()
-          ? `Offenes Meer · Wellenlänge etwa ${(2 * Math.PI / seaWaveNumber(frequency, Number(seaDepth.value))).toFixed(1)} m · ${Math.floor(elapsed * frequency)} simulierte Zyklen.`
-          : `${isBeach() ? 'Strand' : 'Becken'} steht still · ${Math.floor(elapsed * frequency)} simulierte Zyklen.`;
+          ? `Offenes Meer · Wellenlänge etwa ${(2 * Math.PI / seaWaveNumber(frequency, Number(seaDepth.value))).toFixed(1)} m · ${Math.floor(waveCycles)} simulierte Zyklen.`
+          : `${isBeach() ? 'Strand' : 'Becken'} steht still · ${Math.floor(waveCycles)} simulierte Zyklen.`;
       }
     } else {
       const measurements = slopeMeasurements();
@@ -1267,6 +1312,7 @@ function initSandSimulation(kind) {
     sizeCanvas();
     const realDelta = lastTime ? Math.max(0, (time - lastTime) / 1000) : 0;
     lastTime = time;
+    if (kind === 'ripple') updateProfileForcing();
 
     if (playing && realDelta > 0) {
       accumulator = Math.min(
@@ -1289,9 +1335,10 @@ function initSandSimulation(kind) {
             settledAt = null;
           }
         } else if (kind === 'ripple') {
-          physicsStep(fixedStep);
           const frequency = activeWaveFrequency();
-          stepRippleProfile(fixedStep, elapsed * frequency * Math.PI * 2, frequency);
+          waveCycles += frequency * fixedStep;
+          physicsStep(fixedStep);
+          stepRippleProfile(fixedStep, currentWavePhase(), frequency);
         } else {
           const targetCount = Number(amountInput.value);
           spawnTimer += fixedStep;
@@ -1337,7 +1384,7 @@ function initSandSimulation(kind) {
       canvas.dataset.rippleRelief = rippleBed.grainRelief.toFixed(1);
       canvas.dataset.rippleGrainRelief = rippleBed.grainRelief.toFixed(1);
       canvas.dataset.rippleGrainTravel = rippleGrainTravel().toFixed(2);
-      canvas.dataset.rippleCycles = String(Math.floor(elapsed * activeWaveFrequency()));
+      canvas.dataset.rippleCycles = String(Math.floor(waveCycles));
       canvas.dataset.rippleEnvironment = environmentSelect.value;
       canvas.dataset.rippleBoundary = isOpenSea() ? 'periodic' : 'closed';
       canvas.dataset.rippleWrapCount = String(periodicWrapCount);
@@ -1349,7 +1396,7 @@ function initSandSimulation(kind) {
       canvas.dataset.rippleOrbitalSpeed = isOpenSea()
         ? seaOrbitalVelocityAmplitude(activeWaveFrequency()).toFixed(4)
         : '';
-      const waveTransport = rippleTransport(elapsed * activeWaveFrequency() * Math.PI * 2);
+      const waveTransport = rippleTransport(currentWavePhase());
       canvas.dataset.rippleShields = waveTransport.shields.toFixed(4);
       canvas.dataset.rippleMobility = waveTransport.mobility.toFixed(4);
       canvas.dataset.rippleBounds = bodies.every(body =>
@@ -1386,6 +1433,7 @@ function initSandSimulation(kind) {
     seaControls.style.display = isOpenSea() ? 'flex' : 'none';
     playing = false;
     elapsed = 0;
+    waveCycles = 0;
     accumulator = 0;
     periodicWrapCount = 0;
     syncWaveControls();
@@ -1485,6 +1533,7 @@ function initSandSimulation(kind) {
     if (kind === 'ripple' && beatButton?.textContent === 'Taktgeber stoppen') beatButton.click();
     playing = false;
     elapsed = 0;
+    waveCycles = 0;
     accumulator = 0;
     periodicWrapCount = 0;
     spawnTimer = 0;

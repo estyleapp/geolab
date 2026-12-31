@@ -83,6 +83,7 @@ def run():
                         expect(profile).to_be_visible()
                         expect(page.locator('button[data-ripple-view="model"]')).to_have_attribute('aria-pressed', 'true')
                         expect(simulation).to_have_attribute('data-ripple-view', 'model')
+                        expect(page.locator('[data-ripple-guidance]')).to_contain_text('Starte die Wellen')
                         bed_relief = """canvas => {
                             const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
                             const heights = [];
@@ -116,6 +117,27 @@ def run():
                         expect(page.locator('.ripple-profile-status')).to_contain_text('Kämme erkennbar')
                         assert abs(float(profile.get_attribute('data-mass'))) < 0.0001, (
                             'The ripple model must conserve sediment'
+                        )
+                        frequency = page.locator('#freq')
+                        frequency.focus()
+                        cycles_before_change = int(simulation.get_attribute('data-ripple-cycles'))
+                        frequency.press('Home')
+                        expect(frequency).to_have_value('0.2')
+                        expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'true')
+                        assert int(simulation.get_attribute('data-ripple-cycles')) >= cycles_before_change, (
+                            'Changing frequency must not rewind the simulated wave count'
+                        )
+                        expect(page.locator('[data-ripple-guidance]')).to_contain_text(
+                            'Welle bewegt hier keinen Sand', timeout=45000
+                        )
+                        cycles_before_resume = int(simulation.get_attribute('data-ripple-cycles'))
+                        frequency.press('End')
+                        expect(frequency).to_have_value('1.1')
+                        expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'true')
+                        page.wait_for_function(
+                            "(before) => Number(document.querySelector('.sand-canvas').dataset.rippleCycles) > before",
+                            arg=cycles_before_resume,
+                            timeout=30000
                         )
                         page.locator('[data-sand-play]').click()
                         expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'false')
@@ -227,6 +249,7 @@ def run():
                         environment.select_option('tank')
                         expect(page.locator('#beat')).to_be_visible()
                         expect(page.locator('[data-sea-controls]')).to_be_hidden()
+                        page.locator('button[data-ripple-view="model"]').click()
                         page.locator('[data-sim-speed]').select_option('1')
                         page.locator('#hub').evaluate(
                             "(e) => { e.value = '20'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
@@ -249,8 +272,29 @@ def run():
                         expect(page.locator('.sand-sim-status')).to_contain_text(
                             'unter der geschätzten Transportgrenze'
                         )
+                        page.locator('[data-sim-speed]').select_option('8')
+                        expect(page.locator('[data-ripple-guidance]')).to_contain_text(
+                            'Welle bewegt hier keinen Sand', timeout=45000
+                        )
+                        page.locator('#hub').evaluate(
+                            "(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+                        )
+                        page.locator('#freq').press('End')
+                        expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'true')
+                        page.wait_for_function(
+                            """() => {
+                                const profile = document.querySelector('.ripple-profile');
+                                return Number(profile.dataset.peaks) >= 3
+                                    && Number(profile.dataset.relief) >= 10;
+                            }""",
+                            timeout=90000
+                        )
+                        assert simulation.evaluate(bed_relief) > initial_main_relief + 8, (
+                            'Increasing weak waves while running should form ripples in the vessel'
+                        )
                         page.locator('#beat').click()
                         page.locator('[data-sand-reset]').click()
+                        page.locator('button[data-ripple-view="grains"]').click()
                         page.locator('[data-sim-speed]').select_option('4')
                         page.locator('#hub').evaluate(
                             "(e) => { e.value = '40'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
