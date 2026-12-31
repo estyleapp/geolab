@@ -74,11 +74,16 @@ function initSandSimulation(kind) {
       <div><span class="sand-sim-kicker">GeoLab · Sand-Labor</span><h3>Sand in Bewegung!</h3>
       <p>Mische, probiere aus und entdecke, was die Körner erzählen.</p></div>
     </div>
+    ${kind === 'ripple' ? `<div class="mode ripple-view-mode" role="group" aria-label="Ansicht der Sandsimulation">
+      <button type="button" data-ripple-view="model" aria-pressed="true">Rippelmodell</button>
+      <button type="button" data-ripple-view="grains" aria-pressed="false">Körneransicht</button>
+    </div>
+    <p class="ripple-view-description" data-ripple-view-description>Rippelmodell: schematische Sandoberfläche, zur besseren Sichtbarkeit vergrößert.</p>` : ''}
     <canvas class="sand-canvas" width="720" height="${kind === 'ripple' ? 420 : 340}" role="img"
       aria-label="Zweidimensionale Sandsimulation für ${kind === 'fold' ? 'die Gebirgsfaltung' : kind === 'ripple' ? 'die Sandrippel' : 'den Schüttkegel'}"></canvas>
     ${kind === 'ripple' ? `<section class="ripple-model" aria-labelledby="ripple-model-title">
       <h4 id="ripple-model-title">🔍 Rippel-Lupe: So kann ein Muster wachsen</h4>
-      <p>Ein eigenes, vereinfachtes Sandbett-Modell zeigt die Oberfläche vergrößert. Es ist nicht die Körneransicht oben.</p>
+      <p>Hier siehst du das Rippelmodell noch größer. Es zeigt nicht die Oberfläche der Körneransicht.</p>
       <canvas class="ripple-profile" width="720" height="200" role="img"
         aria-label="Schematisches Modell einer Sandoberfläche; die Höhe ist zur besseren Sichtbarkeit vergrößert"></canvas>
       <p class="ripple-profile-status"></p>
@@ -98,7 +103,7 @@ function initSandSimulation(kind) {
     <p class="sand-sim-status" role="status" aria-live="polite"></p>
     <p class="sand-fullscreen-status" data-fullscreen-status role="status" hidden></p>
     <p class="notice">Korngröße und Geschwindigkeit lassen sich auch während der Simulation ändern. Neue Sandschichten übernehmen ausgewählte Korngröße und Sandart; vorhandene Körner behalten ihre Eigenschaften. Zu jeder Sandart gibt es einen Lernimpuls.</p>
-    <p class="notice">${kind === 'ripple' ? 'Im offenen Meer wird die bodennahe Wellenbewegung aus linearer Wellentheorie abgeschätzt. In Becken und Strand wird die bewegte Schale angenähert. Oben folgt die Sandoberfläche den Partikelpositionen; die Rippel-Lupe darunter berechnet unabhängig davon ein schematisches Bettmodell mit denselben Wellenbedingungen. Beide Modelle sind nicht miteinander rückgekoppelt.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die farbige Füllung zwischen den Kreisen zeigt den zusammenhängenden Sandkörper; Porenräume werden nicht berechnet. Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
+    <p class="notice">${kind === 'ripple' ? 'Im offenen Meer wird die bodennahe Wellenbewegung aus linearer Wellentheorie abgeschätzt. In Becken und Strand wird die bewegte Schale angenähert. Rippelmodell und Rippel-Lupe zeigen dasselbe schematische Bettmodell. Die Körneransicht zeigt die getrennt berechneten Partikel; das Bettmodell wirkt nicht auf sie zurück.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die farbige Füllung zwischen den Kreisen zeigt den zusammenhängenden Sandkörper; Porenräume werden nicht berechnet. Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
   target.append(panel);
 
   const canvas = panel.querySelector('canvas');
@@ -106,6 +111,7 @@ function initSandSimulation(kind) {
   const profileCanvas = panel.querySelector('.ripple-profile');
   const profileContext = profileCanvas?.getContext('2d');
   const profileStatus = panel.querySelector('.ripple-profile-status');
+  const rippleViewDescription = panel.querySelector('[data-ripple-view-description]');
   const play = panel.querySelector('[data-sand-play]');
   const reset = panel.querySelector('[data-sand-reset]');
   const addSand = panel.querySelector('[data-add-sand]');
@@ -158,6 +164,7 @@ function initSandSimulation(kind) {
   const profileHeights = [];
   let profileWidth = 0;
   let profileHeight = 0;
+  let rippleView = 'model';
   const floorY = kind === 'ripple' ? 376 : 292;
   const environmentSelect = panel.querySelector('[data-sand-environment]');
   const seaControls = panel.querySelector('[data-sea-controls]');
@@ -363,6 +370,20 @@ function initSandSimulation(kind) {
       angular: 'Kantkies hat Ecken, die sich verhaken können. Was passiert mit der Bewegung, wenn die Körner kantig statt rund sind?'
     };
     materialFact.textContent = `Lernimpuls: ${facts[material()]}`;
+  }
+
+  function setRippleView(view) {
+    rippleView = view;
+    for (const button of panel.querySelectorAll('button[data-ripple-view]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.rippleView === view));
+    }
+    rippleViewDescription.textContent = view === 'model'
+      ? 'Rippelmodell: schematische Sandoberfläche, zur besseren Sichtbarkeit vergrößert.'
+      : 'Körneransicht: getrennt berechnete Körner und Sandschichten; sie bilden nicht das Rippelmodell ab.';
+    canvas.setAttribute('aria-label', view === 'model'
+      ? 'Schematisches Rippelmodell im Wasser; die Sandoberfläche ist vergrößert'
+      : 'Zweidimensionale Körnersimulation für die Sandrippel');
+    canvas.dataset.rippleView = view;
   }
 
   function rippleGrainTravel() {
@@ -886,6 +907,36 @@ function initSandSimulation(kind) {
     return relief;
   }
 
+  function drawRippleModelBed() {
+    const thickness = Math.min(86, 50 + addedLayers * 5);
+    const surface = profileHeights.map((height, index) => {
+      const x = 58 + index * 604 / (profileCount - 1);
+      return [x, Math.min(floorHeightAt(x) - 2, floorHeightAt(x) - thickness - height * 1.5)];
+    });
+    fillGranularSurface(surface, '#d2ad73');
+    context.save();
+    context.beginPath();
+    surface.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
+    context.lineTo(surface[surface.length - 1][0], floorHeightAt(surface[surface.length - 1][0]));
+    context.lineTo(surface[0][0], floorHeightAt(surface[0][0]));
+    context.closePath();
+    context.clip();
+    context.fillStyle = '#fff4d080';
+    for (let x = 66; x < 660; x += 13) {
+      for (let depth = 7; depth < thickness + 18; depth += 12) {
+        context.beginPath();
+        context.arc(x + (depth % 3) * 2, floorHeightAt(x) - depth, 1.3, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+    context.restore();
+    context.strokeStyle = '#8e7049';
+    context.lineWidth = 2;
+    context.beginPath();
+    surface.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
+    context.stroke();
+  }
+
   function drawRipple() {
     background();
     const frequency = activeWaveFrequency();
@@ -987,15 +1038,19 @@ function initSandSimulation(kind) {
     context.beginPath();
     context.rect(57, 50, 606, floorY - 52);
     context.clip();
-    const surface = rippleSurface();
-    fillGranularSurface(surface, '#d2ad73');
-    drawBodies();
-    if (surface.length) {
-      context.strokeStyle = '#8e7049';
-      context.lineWidth = 1.5;
-      context.beginPath();
-      surface.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
-      context.stroke();
+    if (rippleView === 'model') {
+      drawRippleModelBed();
+    } else {
+      const surface = rippleSurface();
+      fillGranularSurface(surface, '#d2ad73');
+      drawBodies();
+      if (surface.length) {
+        context.strokeStyle = '#8e7049';
+        context.lineWidth = 1.5;
+        context.beginPath();
+        surface.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
+        context.stroke();
+      }
     }
     context.restore();
   }
@@ -1315,6 +1370,13 @@ function initSandSimulation(kind) {
 
   updateMaterialFact();
   materialSelect.addEventListener('change', updateMaterialFact);
+  if (kind === 'ripple') {
+    for (const button of panel.querySelectorAll('button[data-ripple-view]')) {
+      button.addEventListener('click', () => setRippleView(button.dataset.rippleView));
+    }
+    if (!profileContext) panel.querySelector('button[data-ripple-view="model"]').disabled = true;
+    setRippleView(profileContext ? 'model' : 'grains');
+  }
   if (kind !== 'slope') seedBed();
   if (seaControls) seaControls.style.display = isOpenSea() ? 'flex' : 'none';
   syncWaveControls();

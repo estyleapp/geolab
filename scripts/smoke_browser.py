@@ -81,6 +81,25 @@ def run():
                         )
                         profile = page.locator('.ripple-profile')
                         expect(profile).to_be_visible()
+                        expect(page.locator('button[data-ripple-view="model"]')).to_have_attribute('aria-pressed', 'true')
+                        expect(simulation).to_have_attribute('data-ripple-view', 'model')
+                        bed_relief = """canvas => {
+                            const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                            const heights = [];
+                            for (let x = 80; x <= 640; x += 5) {
+                                for (let y = 260; y < 376; y++) {
+                                    const px = Math.min(canvas.width - 1, Math.floor(x * canvas.width / 720));
+                                    const py = Math.min(canvas.height - 1, Math.floor(y * canvas.height / 420));
+                                    const i = (py * canvas.width + px) * 4;
+                                    if (pixels[i] === 210 && pixels[i + 1] === 173 && pixels[i + 2] === 115) {
+                                        heights.push(y);
+                                        break;
+                                    }
+                                }
+                            }
+                            return heights.length ? Math.max(...heights) - Math.min(...heights) : 0;
+                        }"""
+                        initial_main_relief = simulation.evaluate(bed_relief)
                         initial_profile = profile.screenshot()
                         page.locator('[data-sand-play]').click()
                         page.wait_for_function(
@@ -100,10 +119,19 @@ def run():
                         )
                         page.locator('[data-sand-play]').click()
                         expect(page.locator('[data-sand-play]')).to_have_attribute('aria-pressed', 'false')
+                        assert simulation.evaluate(bed_relief) > initial_main_relief + 8, (
+                            'Multiple ripples must be visible in the main vessel, not just the magnified profile'
+                        )
                         paused_profile = profile.get_attribute('data-relief')
                         page.wait_for_timeout(500)
                         assert profile.get_attribute('data-relief') == paused_profile, (
                             'The ripple model must not evolve while paused'
+                        )
+                        page.locator('button[data-ripple-view="grains"]').click()
+                        expect(simulation).to_have_attribute('data-ripple-view', 'grains')
+                        expect(page.locator('button[data-ripple-view="grains"]')).to_have_attribute('aria-pressed', 'true')
+                        assert profile.get_attribute('data-relief') == paused_profile, (
+                            'Switching views must preserve the ripple model state'
                         )
                         page.locator('[data-sand-reset]').click()
                         expect(profile).to_have_attribute('data-peaks', '0')
