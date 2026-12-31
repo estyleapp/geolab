@@ -80,6 +80,7 @@ function initSandSimulation(kind) {
   let spawnTimer = 0;
   let spawned = 0;
   let settledAt = null;
+  let addedLayers = 0;
   let fallbackBodyOverflow = '';
   let focusBeforeFullscreen = null;
   const floorY = kind === 'ripple' ? 296 : 292;
@@ -118,19 +119,20 @@ function initSandSimulation(kind) {
 
   function seedBed() {
     bodies.length = 0;
+    addedLayers = 0;
     rippleAmplitude = 0;
     const radius = grainRadius();
     if (kind === 'fold') {
-      const spacing = radius * 2.4;
-      const columns = Math.min(84, Math.floor(520 / spacing));
+      const spacing = radius * Math.sqrt(3);
+      const columns = Math.min(112, Math.floor(520 / (radius * 2)));
       const rows = Math.min(16, Math.floor(124 / spacing));
       const columnSpacing = 520 / columns;
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < columns; col++) {
           const stagger = row % 2 ? columnSpacing / 2 : 0;
           addGrain(
-            130 + col * columnSpacing + stagger + (random() - 0.5) * 0.3,
-            280 - row * spacing + (random() - 0.5) * 0.3,
+            130 + col * columnSpacing + stagger + (random() - 0.5) * 0.05,
+            280 - row * spacing + (random() - 0.5) * 0.05,
             radius,
             palette[Math.floor(row / 2) % palette.length],
             row
@@ -138,8 +140,8 @@ function initSandSimulation(kind) {
         }
       }
     } else if (kind === 'ripple') {
-      const spacing = radius * 2.35;
-      const columns = Math.min(80, Math.floor(536 / spacing));
+      const spacing = radius * Math.sqrt(3);
+      const columns = Math.min(116, Math.floor(536 / (radius * 2)));
       const rows = Math.min(10, Math.floor(58 / spacing));
       const columnSpacing = 536 / columns;
       for (let row = 0; row < rows; row++) {
@@ -147,8 +149,8 @@ function initSandSimulation(kind) {
           const stagger = row % 2 ? columnSpacing / 2 : 0;
           const seedWave = row === rows - 1 ? 0.9 * Math.sin(col * 0.13) + 0.45 * Math.sin(col * 0.29) : 0;
           addGrain(
-            85 + col * columnSpacing + stagger + (random() - 0.5) * 0.3,
-            286 - row * spacing + seedWave + (random() - 0.5) * 0.3,
+            85 + col * columnSpacing + stagger + (random() - 0.5) * 0.05,
+            286 - row * spacing + seedWave + (random() - 0.5) * 0.05,
             radius,
             row >= rows - 2 ? '#d9b47c' : '#c79e69',
             rows - row - 1
@@ -156,6 +158,38 @@ function initSandSimulation(kind) {
         }
       }
     }
+    canvas.dataset.seedVoidRatio = maxNearestVoidRatio().toFixed(3);
+  }
+
+  function maxNearestVoidRatio() {
+    const cellSize = 12;
+    const grid = new Map();
+    for (let index = 0; index < bodies.length; index++) {
+      const body = bodies[index];
+      const key = `${Math.floor(body.x / cellSize)},${Math.floor(body.y / cellSize)}`;
+      let bucket = grid.get(key);
+      if (!bucket) grid.set(key, bucket = []);
+      bucket.push(index);
+    }
+    let maximum = 0;
+    for (let index = 0; index < bodies.length; index++) {
+      const body = bodies[index];
+      const cellX = Math.floor(body.x / cellSize);
+      const cellY = Math.floor(body.y / cellSize);
+      let nearestGap = Infinity;
+      for (let y = cellY - 1; y <= cellY + 1; y++) {
+        for (let x = cellX - 1; x <= cellX + 1; x++) {
+          for (const neighborIndex of grid.get(`${x},${y}`) || []) {
+            if (neighborIndex === index) continue;
+            const neighbor = bodies[neighborIndex];
+            const gap = Math.hypot(neighbor.x - body.x, neighbor.y - body.y) - body.radius - neighbor.radius;
+            nearestGap = Math.min(nearestGap, Math.max(0, gap));
+          }
+        }
+      }
+      if (Number.isFinite(nearestGap)) maximum = Math.max(maximum, nearestGap / (2 * body.radius));
+    }
+    return maximum;
   }
 
   function addSandLayer() {
@@ -163,10 +197,13 @@ function initSandSimulation(kind) {
     const radius = grainRadius();
     const left = kind === 'ripple' ? 86 : 132;
     const right = kind === 'ripple' ? 654 : 652;
-    const spacing = radius * 2.25;
-    const columns = Math.max(1, Math.floor((right - left) / spacing));
+    const spacing = radius * 2;
+    const layer = kind === 'ripple' ? addedLayers : bodies.reduce((highest, body) => Math.max(highest, body.layer), 0) + 1;
+    const rowOffset = (kind === 'ripple' ? addedLayers : layer) % 2 ? radius : 0;
+    const availableWidth = right - left - radius * 2 - rowOffset;
+    const columns = Math.max(1, Math.floor(availableWidth / spacing) + 1);
     const occupiedWidth = (columns - 1) * spacing;
-    const offset = ((right - left) - occupiedWidth) / 2;
+    const offset = (availableWidth - occupiedWidth) / 2;
     const top = bodies.reduce((highest, body) => {
       const y = kind === 'ripple' ? rippleY(body) : body.y;
       return Math.min(highest, y - body.radius);
@@ -174,11 +211,11 @@ function initSandSimulation(kind) {
     const startY = top - radius * 2.2;
     const color = grainSizeSelect.value === 'fine' ? '#eed7a7'
       : grainSizeSelect.value === 'medium' ? '#c69b65' : '#8f6845';
-    const layer = kind === 'ripple' ? 0 : bodies.reduce((highest, body) => Math.max(highest, body.layer), 0) + 1;
     for (let index = 0; index < columns; index++) {
-      const stagger = index % 2 ? radius * 0.35 : 0;
-      addGrain(left + offset + index * spacing, startY + stagger, radius, color, layer, grainSizeSelect.value);
+      addGrain(left + radius + rowOffset + offset + index * spacing, startY, radius, color,
+        kind === 'ripple' ? 0 : layer, grainSizeSelect.value);
     }
+    addedLayers++;
     playing = true;
     settledAt = null;
     if (kind === 'ripple' && !beatButton?.textContent.includes('stoppen')) {
@@ -272,7 +309,7 @@ function initSandSimulation(kind) {
             const massA = a.radius * a.radius;
             const massB = b.radius * b.radius;
             const inverseMass = 1 / massA + 1 / massB;
-            const impulse = -(1.08 * normalSpeed) / inverseMass;
+            const impulse = -(0.08 * normalSpeed) / inverseMass;
             a.vx -= impulse * nx / massA;
             a.vy -= impulse * ny / massA;
             b.vx += impulse * nx / massB;
@@ -291,7 +328,7 @@ function initSandSimulation(kind) {
   }
 
   function physicsStep(dt) {
-    const gravity = kind === 'ripple' ? 720 : 820;
+    const gravity = kind === 'ripple' ? 900 : 980;
     const flowFrequency = Number(document.querySelector('#freq')?.value || 0.8);
     const flowHub = Number(document.querySelector('#hub')?.value || 30);
     const phase = elapsed * flowFrequency * Math.PI * 2;

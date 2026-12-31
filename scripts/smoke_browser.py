@@ -53,12 +53,18 @@ def run():
                         ), 'Fullscreen view did not open'
                         fullscreen.click()
                         expect(fullscreen).to_have_attribute('aria-expanded', 'false')
+                        assert float(simulation.get_attribute('data-seed-void-ratio')) < 0.05, (
+                            'Fold sand was not seeded as a closely packed bed'
+                        )
                         initial_relief = float(simulation.get_attribute('data-fold-relief'))
                         page.locator('#shorten').evaluate("(e) => { e.value = '60'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
                     elif route == 'ripple':
                         grain_size = page.locator('[data-grain-size]')
                         expect(simulation).to_have_attribute('data-current-grain', 'fine')
                         expect(simulation).to_have_attribute('data-ripple-bounds', 'inside')
+                        assert float(simulation.get_attribute('data-seed-void-ratio')) < 0.05, (
+                            'Ripple sand was not seeded as a closely packed bed'
+                        )
                         fine_count = int(simulation.get_attribute('data-grain-count'))
                         grain_size.select_option('medium')
                         expect(simulation).to_have_attribute('data-current-grain', 'medium')
