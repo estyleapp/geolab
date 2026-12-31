@@ -67,6 +67,8 @@ def run():
                         ), 'Ripple canvas should be taller to show more of the vessel'
                         expect(page.locator('[data-sim-speed]')).to_have_value('8')
                         expect(page.locator('#freq')).to_have_attribute('min', '0.2')
+                        expect(page.locator('#hub')).to_have_value('40')
+                        expect(page.locator('#freq')).to_have_value('1')
                         expect(simulation).to_have_attribute('data-current-grain', 'fine')
                         expect(material.locator('option')).to_have_count(5)
                         material.select_option('shell')
@@ -180,6 +182,9 @@ def run():
                         )
                         assert float(simulation.get_attribute('data-ripple-mobility')) == 0, (
                             'Sub-threshold waves should produce zero modeled fluid mobility'
+                        )
+                        expect(page.locator('.sand-sim-status')).to_contain_text(
+                            'unter der geschätzten Transportgrenze'
                         )
                         page.locator('#beat').click()
                         page.locator('[data-sand-reset]').click()

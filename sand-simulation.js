@@ -76,6 +76,13 @@ function initSandSimulation(kind) {
     </div>
     <canvas class="sand-canvas" width="720" height="${kind === 'ripple' ? 420 : 340}" role="img"
       aria-label="Zweidimensionale Sandsimulation für ${kind === 'fold' ? 'die Gebirgsfaltung' : kind === 'ripple' ? 'die Sandrippel' : 'den Schüttkegel'}"></canvas>
+    ${kind === 'ripple' ? `<section class="ripple-model" aria-labelledby="ripple-model-title">
+      <h4 id="ripple-model-title">🔍 Rippel-Lupe: So kann ein Muster wachsen</h4>
+      <p>Ein eigenes, vereinfachtes Sandbett-Modell zeigt die Oberfläche vergrößert. Es ist nicht die Körneransicht oben.</p>
+      <canvas class="ripple-profile" width="720" height="200" role="img"
+        aria-label="Schematisches Modell einer Sandoberfläche; die Höhe ist zur besseren Sichtbarkeit vergrößert"></canvas>
+      <p class="ripple-model-note">Kleine Unebenheiten können bei genügend Strömung wachsen. Das Modell ist schematisch und nicht maßstabsgetreu; es sagt keine echten Rippelhöhen vorher.</p>
+    </section>` : ''}
     ${simulationControls}
     <aside class="sand-learning" aria-live="polite" aria-atomic="true">
       <span class="sand-learning-icon" aria-hidden="true">🔎</span>
@@ -90,11 +97,13 @@ function initSandSimulation(kind) {
     <p class="sand-sim-status" role="status" aria-live="polite"></p>
     <p class="sand-fullscreen-status" data-fullscreen-status role="status" hidden></p>
     <p class="notice">Korngröße und Geschwindigkeit lassen sich auch während der Simulation ändern. Neue Sandschichten übernehmen ausgewählte Korngröße und Sandart; vorhandene Körner behalten ihre Eigenschaften. Zu jeder Sandart gibt es einen Lernimpuls.</p>
-    <p class="notice">${kind === 'ripple' ? 'Im offenen Meer wird die bodennahe Wellenbewegung aus linearer Wellentheorie (Dispersionsrelation) abgeschätzt. In Becken und Strand wird die bewegte Schale angenähert. Nur exponierte Körner erhalten Strömungskräfte oberhalb einer kritischen Shields-Zahl. Die gezeichnete Sandoberfläche folgt den Partikelpositionen; Rippel werden nicht künstlich aufgeprägt und brauchen viele Zyklen.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die farbige Füllung zwischen den Kreisen zeigt den zusammenhängenden Sandkörper; Porenräume werden nicht berechnet. Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
+    <p class="notice">${kind === 'ripple' ? 'Im offenen Meer wird die bodennahe Wellenbewegung aus linearer Wellentheorie abgeschätzt. In Becken und Strand wird die bewegte Schale angenähert. Oben folgt die Sandoberfläche den Partikelpositionen; die Rippel-Lupe darunter berechnet unabhängig davon ein schematisches Bettmodell mit denselben Wellenbedingungen. Beide Modelle sind nicht miteinander rückgekoppelt.' : 'Vereinfachtes 2D-Körnermodell mit Schwerkraft, Stößen und Reibung.'} Die farbige Füllung zwischen den Kreisen zeigt den zusammenhängenden Sandkörper; Porenräume werden nicht berechnet. Die Simulation ist nicht kalibriert und liefert keine Messvorhersagen.</p>`;
   target.append(panel);
 
   const canvas = panel.querySelector('canvas');
   const context = canvas.getContext('2d');
+  const profileCanvas = panel.querySelector('.ripple-profile');
+  const profileContext = profileCanvas?.getContext('2d');
   const play = panel.querySelector('[data-sand-play]');
   const reset = panel.querySelector('[data-sand-reset]');
   const addSand = panel.querySelector('[data-add-sand]');
@@ -119,6 +128,11 @@ function initSandSimulation(kind) {
     reset.disabled = true;
     return () => panel.remove();
   }
+  if (profileCanvas && !profileContext) {
+    const message = document.createElement('p');
+    message.textContent = 'Die Rippel-Lupe ist in diesem Browser nicht verfügbar.';
+    profileCanvas.replaceWith(message);
+  }
 
   let seed = 731;
   let frameId = 0;
@@ -138,6 +152,10 @@ function initSandSimulation(kind) {
   let periodicWrapCount = 0;
   let fallbackBodyOverflow = '';
   let focusBeforeFullscreen = null;
+  const profileCount = 64;
+  const profileHeights = [];
+  let profileWidth = 0;
+  let profileHeight = 0;
   const floorY = kind === 'ripple' ? 376 : 292;
   const environmentSelect = panel.querySelector('[data-sand-environment]');
   const seaControls = panel.querySelector('[data-sea-controls]');
@@ -406,6 +424,62 @@ function initSandSimulation(kind) {
       }
     }
     canvas.dataset.seedVoidRatio = maxNearestVoidRatio().toFixed(3);
+    if (kind === 'ripple') resetRippleProfile();
+  }
+
+  function resetRippleProfile() {
+    let profileSeed = 731;
+    profileHeights.length = 0;
+    for (let index = 0; index < profileCount; index++) {
+      profileSeed = profileSeed * 16807 % 2147483647;
+      profileHeights.push((profileSeed / 2147483647 - 0.5) * 0.8);
+    }
+    const mean = profileHeights.reduce((sum, height) => sum + height, 0) / profileCount;
+    for (let index = 0; index < profileCount; index++) profileHeights[index] -= mean;
+  }
+
+  function stepRippleProfile(dt, phase, frequency) {
+    if (!profileContext) return;
+    const {left, width} = rippleBounds();
+    const surfaceGrains = Array(profileCount).fill(null);
+    for (const body of bodies) {
+      const index = Math.max(0, Math.min(profileCount - 1,
+        Math.floor((body.x - left) / width * profileCount)));
+      const current = surfaceGrains[index];
+      if (!current || body.y - body.radius < current.y - current.radius) surfaceGrains[index] = body;
+    }
+    const mobility = surfaceGrains.map((body, index) => {
+      if (!body) {
+        let nearest = 1;
+        while (nearest < profileCount && !surfaceGrains[index - nearest] && !surfaceGrains[index + nearest]) nearest++;
+        body = surfaceGrains[index - nearest] || surfaceGrains[index + nearest];
+      }
+      if (!body) return 0;
+      const sample = {...body, x: left + (index + 0.5) * width / profileCount};
+      return isWet(sample, phase) ? waveShear(sample, phase, frequency).mobility : 0;
+    });
+
+    // Conservative illustrative bed evolution: destabilization, smoothing and nonlinear saturation.
+    for (let substep = 0; substep < 4; substep++) {
+      const at = index => isOpenSea()
+        ? profileHeights[(index + profileCount) % profileCount]
+        : profileHeights[Math.max(0, Math.min(profileCount - 1, index))];
+      const laplacian = profileHeights.map((height, index) => at(index - 1) - 2 * height + at(index + 1));
+      const changes = Array(profileCount).fill(0);
+      const faces = isOpenSea() ? profileCount : profileCount - 1;
+      for (let index = 0; index < faces; index++) {
+        const next = (index + 1) % profileCount;
+        const a = profileHeights[index];
+        const b = profileHeights[next];
+        const flux = Math.min(mobility[index], mobility[next]) * (
+          12 * (b - a) + 20 * (laplacian[next] - laplacian[index]) - 0.12 * (b ** 3 - a ** 3)
+        );
+        const transfer = flux * dt / 4;
+        changes[index] -= transfer;
+        changes[next] += transfer;
+      }
+      for (let index = 0; index < profileCount; index++) profileHeights[index] += changes[index];
+    }
   }
 
   function maxNearestVoidRatio() {
@@ -924,6 +998,61 @@ function initSandSimulation(kind) {
     context.restore();
   }
 
+  function drawRippleProfile() {
+    if (!profileContext || !profileCanvas) return;
+    const bounds = profileCanvas.getBoundingClientRect();
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(1, Math.round(bounds.width * ratio));
+    const height = Math.max(1, Math.round(bounds.height * ratio));
+    if (width !== profileWidth || height !== profileHeight) {
+      profileWidth = profileCanvas.width = width;
+      profileHeight = profileCanvas.height = height;
+      profileContext.setTransform(width / 720, 0, 0, height / 200, 0, 0);
+    }
+    const ctx = profileContext;
+    ctx.fillStyle = '#d9eff1';
+    ctx.fillRect(0, 0, 720, 200);
+    ctx.fillStyle = '#35616b';
+    ctx.font = '14px system-ui, sans-serif';
+    ctx.fillText('Wasser', 20, 25);
+    ctx.fillText('Sand · Höhe vergrößert', 20, 186);
+    ctx.beginPath();
+    const xAt = index => 16 + index * 688 / (profileCount - 1);
+    const yAt = height => 110 - height * 2.5;
+    profileHeights.forEach((value, index) => {
+      if (index === 0) ctx.moveTo(xAt(index), yAt(value));
+      else ctx.lineTo(xAt(index), yAt(value));
+    });
+    ctx.lineTo(704, 164);
+    ctx.lineTo(16, 164);
+    ctx.closePath();
+    ctx.fillStyle = '#d4ac70';
+    ctx.fill();
+    ctx.strokeStyle = '#87673e';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#fff6db88';
+    for (let x = 28; x < 700; x += 22) {
+      for (let y = 124; y < 158; y += 14) {
+        ctx.beginPath();
+        ctx.arc(x + (y % 3) * 3, y, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    const relief = Math.max(...profileHeights) - Math.min(...profileHeights);
+    let peaks = 0;
+    for (let index = 1; index < profileCount - 1; index++) {
+      if (profileHeights[index] > 2 && profileHeights[index] > profileHeights[index - 1]
+        && profileHeights[index] > profileHeights[index + 1]) peaks++;
+    }
+    profileCanvas.dataset.relief = relief.toFixed(3);
+    profileCanvas.dataset.peaks = String(peaks);
+    profileCanvas.dataset.mass = profileHeights.reduce((sum, height) => sum + height, 0).toFixed(6);
+  }
+
   function rippleSurface() {
     const count = 48;
     const bins = Array(count).fill(floorY);
@@ -1052,11 +1181,11 @@ function initSandSimulation(kind) {
       const transport = rippleTransport(elapsed * frequency * Math.PI * 2);
       if (playing) {
         const grainTravel = rippleGrainTravel();
-        const activity = grainTravel > 1
+        const activity = transport.mobility === 0
+          ? `Momentan unter der geschätzten Transportgrenze · Shields ${transport.shields.toFixed(3)} · ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`
+          : grainTravel > 1
           ? `Korntransport · Bewegung bis ${grainTravel.toFixed(1)} px · Bettrelief ${relief.toFixed(1)} px · ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`
-          : transport.mobility === 0
-            ? `Strömung unter der geschätzten Transportgrenze · Shields ${transport.shields.toFixed(3)} · ${speedSelect.value}×.`
-            : `Korntransport setzt ein · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`;
+          : `Korntransport setzt ein · etwa ${Math.floor(elapsed * frequency)} Zyklen · ${speedSelect.value}×.`;
         status.textContent = `${isOpenSea() ? 'Offenes Meer · ' : ''}${activity}`;
       } else {
         status.textContent = isOpenSea()
@@ -1101,6 +1230,8 @@ function initSandSimulation(kind) {
           }
         } else if (kind === 'ripple') {
           physicsStep(fixedStep);
+          const frequency = activeWaveFrequency();
+          stepRippleProfile(fixedStep, elapsed * frequency * Math.PI * 2, frequency);
         } else {
           const targetCount = Number(amountInput.value);
           spawnTimer += fixedStep;
@@ -1121,7 +1252,10 @@ function initSandSimulation(kind) {
     }
 
     if (kind === 'fold') drawFold();
-    else if (kind === 'ripple') drawRipple();
+    else if (kind === 'ripple') {
+      drawRipple();
+      drawRippleProfile();
+    }
     else drawSlope();
     canvas.dataset.currentGrain = grainSizeSelect.value;
     canvas.dataset.grainCount = String(bodies.length);
