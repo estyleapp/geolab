@@ -387,6 +387,20 @@ function initSandSimulation(kind) {
         body.x = pistonX + 10 + body.radius;
         body.vx = Math.max(0, body.vx) * 0.08;
       }
+      body.x = Math.max(left + body.radius, Math.min(right - body.radius, body.x));
+      body.y = Math.max(48 + body.radius, body.y);
+      const finalSlope = floorSlopeAt(body.x);
+      const finalNormalLength = Math.hypot(finalSlope, 1);
+      if (floorClearance(body) < 0) {
+        body.y = floorHeightAt(body.x) - body.radius * finalNormalLength;
+        const finalNormalX = finalSlope / finalNormalLength;
+        const finalNormalY = -1 / finalNormalLength;
+        const inwardSpeed = body.vx * finalNormalX + body.vy * finalNormalY;
+        if (inwardSpeed < 0) {
+          body.vx -= inwardSpeed * finalNormalX;
+          body.vy -= inwardSpeed * finalNormalY;
+        }
+      }
     }
   }
 
